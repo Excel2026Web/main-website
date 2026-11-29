@@ -10,8 +10,8 @@ const CONFIG = {
   exposure: 1.15,
   seed: 12.0,
   maxDpr: 1.75,
-  leafTop: 0.12,
-  leafBottom: 0.36,
+  leafTop: 0.17,
+  leafBottom: 0.41,
   leafWidth: 0.54,
   leafSeed: 4.0,
 };
@@ -378,8 +378,8 @@ void main() {
     float cssW = uRes.x / max(uDpr, 1.0);
     float imgFrac = clamp(0.48 * cssW, 260.0, 720.0) / max(cssW, 1.0);
 
-    // Start from the bottom edge of the petals (0.72) down to E's start tip and L's end tip
-    float strandTop = 0.72;
+    // Start from the bottom edge of the petals (0.67) down to E's start tip and L's end tip
+    float strandTop = 0.67;
     float strandBotE = 0.52;
     float strandBotL = 0.41;
 
