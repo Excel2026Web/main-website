@@ -1,13 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Playfair_Display } from "next/font/google";
-
-const playfair = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["400", "700", "900"],
-  display: "swap",
-});
+import Image from "next/image";
+import textImg from "./assets/text.png";
 
 /* ------------------------------------------------------------------ */
 /*  CONFIG — tweak these without touching the shader                   */
@@ -235,77 +230,6 @@ void main() {
 
   }
 
-  /* ================= LIGHT LINES + SMOKE falling into the pool ================= */
-  // Straight vertical lines, confined to the inner circle's width, each ending on
-  // the back edge of the hole. Dense, thick-ish, mostly full height. Smoke at the base.
-  {
-    const float R = 0.13;                         // matches the inner ring radius
-    float sx = (uv.x - 0.5) * ax;
-    float up = uv.y - poolY;
-
-    // where each vertical line meets the hole: the back edge of the ring ellipse
-    float yFar = uHorizon - uCamH / (1.0 + R);
-    float ex   = clamp(sx / R, -1.0, 1.0);
-    float yEnd = poolY + (yFar - poolY) * sqrt(max(1.0 - ex * ex, 0.0));
-    float endMask = smoothstep(yEnd - 0.002, yEnd + 0.012, uv.y);
-    float inside  = 1.0 - smoothstep(0.80, 1.0, abs(sx) / R);   // nothing outside the circle
-    float topFade = mix(1.0, 0.5, smoothstep(0.0, 1.0 - poolY, up));
-    float px = max(fwidth(sx), 1e-5);                            // 1 pixel in sx units
-
-    float core = 0.0, halo = 0.0, hot = 0.0;
-    for (int i = 0; i < 5; i++) {
-      float fi = float(i);
-      float K  = 38.0 + fi * 24.0;                // cells per unit -> lots of lines
-      float x  = sx * K + fi * 13.7;
-      float c  = floor(x);
-      float h  = hash12(vec2(c, fi * 7.3 + t));
-      float h2 = hash12(vec2(c + 5.1, fi * 3.1 + t));
-      float h3 = hash12(vec2(c + 9.7, fi * 1.7 + t));
-      float on = step(h, 0.72);                   // ~72% of cells carry a line
-
-      float off = 0.15 + 0.7 * h2;
-      float d   = abs(fract(x) - off) / K;        // distance in sx units
-      float lw  = max(px * (0.7 + 1.1 * h3), px * 0.6);   // ~1-2px thick
-      float lc  = exp(-pow(d / lw, 2.0));
-      float lh  = exp(-pow(d / (lw * 4.0), 2.0));         // soft glow around each line
-
-      // most lines run the full height, some start lower
-      float top = mix(poolY + (1.0 - poolY) * (0.35 + 0.5 * h3), 1.1, step(0.3, h));
-      float vl  = 1.0 - smoothstep(top - 0.12, top, uv.y);
-
-      // smooth brightness drift along the line (no dashes)
-      float drift = 0.55 + 0.45 * noise(vec2(c * 2.3 + fi * 11.0, uv.y * 1.6 + h3 * 20.0));
-      float b = (0.3 + 0.7 * h2 * h2) * drift * vl * on;
-
-      core += lc * b;
-      halo += lh * b;
-      hot  += lc * b * step(0.8, h2);
-    }
-
-    float lineMask = endMask * inside * topFade;
-    vec3 lineCol = mix(HOTPINK, vec3(1.0, 0.84, 0.95), clamp(hot * 0.9, 0.0, 1.0));
-
-    /* ---- smoke billowing out of the hole ---- */
-    vec2 sp = vec2(sx * 5.0, up * 2.6) + t * 1.3;
-    vec2 sw = vec2(fbm(sp * 1.4), fbm(sp * 1.4 + 5.0));
-    float sm = fbm(sp + sw * 1.9);
-    float sWidth = R * (1.05 + 0.9 * exp(-max(up, 0.0) / 0.1));        // spills wider at the base
-    float sMaskX = 1.0 - smoothstep(0.5, 1.0, abs(sx) / sWidth + 0.35 * (sw.x - 0.5));
-    float base   = exp(-max(up, 0.0) / 0.34) * smoothstep(yEnd - 0.01, yEnd + 0.02, uv.y);
-    float wisps  = smoothstep(0.03, 0.15, up) * (1.0 - smoothstep(0.4, 0.95, up)) * 0.4;
-    float smoke  = smoothstep(0.36, 0.76, sm + 0.14 * exp(-pow(sx / R, 2.0))) * sMaskX * (base + wisps);
-    vec3 smokeCol = mix(HOTPINK, vec3(1.0, 0.88, 0.96), 0.55 + 0.3 * exp(-max(up, 0.0) / 0.06));
-    // lines dissolve into the smoke, smoke sits on top
-    float veil = clamp(smoke, 0.0, 1.0);
-    col += lineCol * core * lineMask * (1.0 - 0.45 * veil);
-    col += HOTPINK * halo * 0.22 * lineMask;
-    col += smokeCol * smoke * 1.35;
-
-    // glow where it all lands
-    float impact = exp(-(sx * sx / 0.03 + up * up / 0.0006)) * 0.45;
-    col += HOTPINK * impact;
-  }
-
   /* ================= LIGHT SCATTER (above + below horizon) ================= */
   vec2 bs = vec2((uv.x - 0.5) * ax, uv.y - poolY);
   float bloom = exp(-(bs.x * bs.x / 0.07 + bs.y * bs.y / 0.0035)) * 0.18
@@ -451,34 +375,21 @@ export default function Page() {
         }}
       />
 
-      <h1
-        className={playfair.className}
+      <Image
+        src={textImg}
+        alt="EXCEL"
+        priority
         style={{
           position: "absolute",
-          top: "50%",
+          top: "44%",
           left: "50%",
           transform: "translate(-50%, -50%)",
-          margin: 0,
-          fontWeight: 900,
-          fontSize: "clamp(56px, 12vw, 210px)",
-          letterSpacing: "0.04em",
-          lineHeight: 1,
-          whiteSpace: "nowrap",
+          width: "clamp(260px, 48vw, 720px)",
+          height: "auto",
           userSelect: "none",
           pointerEvents: "none",
-          // chrome-like fill
-          background:
-            "linear-gradient(180deg, #ffffff 0%, #f7dcef 28%, #a982ab 50%, #fbe6f5 63%, #7d5a86 100%)",
-          WebkitBackgroundClip: "text",
-          backgroundClip: "text",
-          color: "transparent",
-          // hot-pink glow
-          filter:
-            "drop-shadow(0 0 1px rgba(255,255,255,0.7)) drop-shadow(0 0 14px rgba(255,40,160,0.45)) drop-shadow(0 0 40px rgba(255,40,160,0.25))",
         }}
-      >
-        EXCEL
-      </h1>
+      />
     </main>
   );
 }
