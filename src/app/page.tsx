@@ -303,19 +303,17 @@ vec3 discoBall(vec2 uv, float aspect, vec2 centerUV, float radius, float seed, v
     vec3 H = normalize(L + V);
 
     float diff = max(dot(wn, L), 0.0);
-    float spec = pow(max(dot(wn, H), 0.0), 28.0);
+    float spec = pow(max(dot(wn, H), 0.0), 12.0);
     float rimDiff = max(dot(wn, normalize(vec3(0.0, -0.7, 0.4))), 0.0);
 
-    // Dark smoky amethyst/obsidian crystal facets (no neon, no dots)
+    // Dark smoky amethyst/obsidian crystal facets (uniform, no harsh bright triangle)
     float smoke = fbm(hitPos.xy * 3.8 + seed);
     float facetVar = hash12(vec2(float(hitIdx) * 3.1, seed));
     vec3 baseCol = mix(tintDark, tintAccent, facetVar * 0.45 + smoke * 0.30);
 
-    vec3 crystal = baseCol * (0.14 + 0.42 * diff + 0.25 * rimDiff);
-    // Crisp bright reflection on key light-catching facets
-    crystal += mix(tintAccent, vec3(1.0, 0.84, 0.94), 0.72) * spec * 1.35;
-    // Subtle crisp facet wireframe edges
-    crystal += mix(tintAccent, vec3(0.85, 0.60, 0.85), 0.35) * edgeLine * (0.12 + 0.28 * diff);
+    vec3 crystal = baseCol * (0.24 + 0.45 * diff + 0.25 * rimDiff);
+    crystal += tintAccent * spec * 0.22;
+    crystal += mix(tintAccent, vec3(0.85, 0.60, 0.85), 0.35) * edgeLine * (0.16 + 0.25 * diff);
 
     res += crystal * aaEdge;
   }
