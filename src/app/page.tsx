@@ -425,6 +425,57 @@ void main() {
     col += floorCol;
   }
 
+  /* ================= CENTRAL FALLING LIGHT RAYS ================= */
+  {
+    float bx = (uv.x - 0.5) * ax;
+    if (uv.y > poolY - 0.02 && abs(bx) < 0.25) {
+      float vMask = smoothstep(poolY - 0.015, poolY + 0.028, uv.y);
+
+      // Dense, natural multi-frequency falling light rays with gentle vertical shimmer
+      float yDrift = uv.y * 1.4 + uMotion * 0.12;
+      float r1 = pow(noise(vec2(bx * 75.0,  yDrift * 0.45)), 2.0);
+      float r2 = pow(noise(vec2(bx * 185.0 + 17.3, -yDrift * 0.55)), 2.8);
+      float r3 = pow(noise(vec2(bx * 380.0 + 43.1,  yDrift * 0.35)), 3.6);
+      float r4 = pow(noise(vec2(bx * 680.0 + 89.7, -yDrift * 0.50)), 4.2);
+      float r5 = pow(noise(vec2(bx * 1050.0 + 131.2, yDrift * 0.30)), 4.8);
+      float rays = r1 * 0.38 + r2 * 0.48 + r3 * 0.58 + r4 * 0.62 + r5 * 0.55;
+
+      // Envelope: bright tight spine + scattered volumetric curtain + soft outer atmospheric haze
+      float spine   = exp(-bx * bx / 0.00050);
+      float curtain = exp(-bx * bx / 0.0075);
+      float atmo    = exp(-bx * bx / 0.018) * 0.14;
+      float outerFade = 1.0 - smoothstep(0.09, 0.20, abs(bx));
+
+      // Vertical intensity profile: strong at top, petal heart, and floor impact; gentler behind EXCEL
+      float yTop  = smoothstep(0.62, 0.98, uv.y) * 0.55;
+      float yPool = exp(-max(uv.y - poolY, 0.0) / 0.12) * 0.52;
+      float yBase = 0.34 + yTop + yPool;
+
+      // Billowing domain-warped smoke at the bottom of the beam (around & above the floor hole)
+      float dyPool = max(uv.y - poolY, 0.0);
+      float smokeEnv = exp(-dyPool / 0.14) * smoothstep(poolY - 0.01, poolY + 0.035, uv.y);
+      vec2 smokeCoord = vec2(bx * 13.0, dyPool * 7.0 + uMotion * 0.14);
+      vec2 sw = vec2(fbm(smokeCoord + 3.1), fbm(smokeCoord + vec2(6.4, 2.2)));
+      float smokeBillow = fbm(smokeCoord + sw * 1.7);
+      float smokeDetail = fbm(smokeCoord * 2.2 - sw * 1.2 + 9.5);
+      float smoke = smoothstep(0.36, 0.78, smokeBillow * 0.7 + smokeDetail * 0.35)
+                  * smokeEnv * exp(-bx * bx / 0.0055) * 0.75;
+
+      // Theme-matched colors: pale rose-white core -> magenta mid -> deep violet outer rays
+      vec3 rayCore  = vec3(1.00, 0.88, 0.96);
+      vec3 rayMid   = vec3(0.90, 0.32, 0.68);
+      vec3 rayOuter = vec3(0.42, 0.15, 0.72);
+      float edgeMix = smoothstep(0.015, 0.13, abs(bx));
+      vec3 rayCol = mix(rayMid, rayOuter, edgeMix);
+      rayCol = mix(rayCol, rayCore, spine * 0.85);
+
+      vec3 smokeCol = mix(vec3(0.55, 0.18, 0.65), vec3(0.98, 0.68, 0.88), smokeBillow * spine + 0.25);
+
+      float beamStrength = (spine * 0.44 + (curtain * rays * 0.82 + atmo)) * yBase * outerFade;
+      col += (rayCol * beamStrength + smokeCol * smoke) * vMask * 0.78;
+    }
+  }
+
   /* ================= LEAF ================= */
   {
     float widthFrac = mix(0.68, uLeafWidth, smoothstep(0.7, 1.4, aspect));
