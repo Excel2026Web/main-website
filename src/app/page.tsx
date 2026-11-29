@@ -9,7 +9,7 @@ const CONFIG = {
   cameraHeight: 0.11,
   exposure: 1.15,
   seed: 12.0,
-  maxDpr: 1.75,
+  maxDpr: 1.5,
   leafTop: 0.17,
   leafBottom: 0.41,
   leafWidth: 0.54,
@@ -59,7 +59,16 @@ float noise(vec2 p) {
 const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 4; i++) {
+    v += a * noise(p);
+    p = ROT * p * 2.03 + 17.1;
+    a *= 0.5;
+  }
+  return v;
+}
+float fbm3(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 3; i++) {
     v += a * noise(p);
     p = ROT * p * 2.03 + 17.1;
     a *= 0.5;
@@ -124,7 +133,7 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   // Asymmetric organic warp + gentle in-place floating undulation
   float floatWave = sin(xn * 2.4 + ph * 1.15) * thick * 0.14
                   + sin(xn * 4.5 - ph * 0.80) * thick * 0.05;
-  float warpY = (fbm(vec2(xn * 1.8, 1.3) + sd + vec2(uMotion * 0.05, 0.0)) - 0.5) * thick * 0.65 + floatWave;
+  float warpY = (fbm3(vec2(xn * 1.8, 1.3) + sd + vec2(uMotion * 0.05, 0.0)) - 0.5) * thick * 0.65 + floatWave;
   float x2 = xn * xn;
   float vc = v - dynArch * x2 - warpY;
   float s = vc / thick;
@@ -142,7 +151,7 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float sideSign = vc >= 0.0 ? 1.0 : -1.0;
   vec2 flow = vec2(uMotion * 0.06, uMotion * 0.04);
   float wave = sin(xn * 4.5 + sd + uMotion * 0.4) * 0.07
-             + (fbm(vec2(xn * 2.0 + sideSign * 0.8, s * 0.9) + sd + flow) - 0.5) * 0.14;
+             + (fbm3(vec2(xn * 2.0 + sideSign * 0.8, s * 0.9) + sd + flow) - 0.5) * 0.14;
   wave *= smoothstep(1.0, 0.15, abs(xn));
 
   float d = abs(s) - profile * (1.0 + wave);
@@ -157,13 +166,13 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
 
   // Fine radial leaf veins & silk striations
   float veinCoord = atan(u, vc + thick * 2.0);
-  float warp = fbm(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.0;
+  float warp = fbm3(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.0;
   float veinMain = pow(0.5 + 0.5 * sin(veinCoord * 34.0 + warp), 3.0);
   float veinFine = pow(0.5 + 0.5 * sin(veinCoord * 84.0 + warp * 1.4), 4.0);
   float veins = veinMain * 0.65 + veinFine * 0.35;
 
   // Soft fabric folds
-  float fold = fbm(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
+  float fold = fbm3(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
   float foldRidge = smoothstep(0.38, 0.80, fold);
 
   // Crisp luminous rim + inner edge translucency
@@ -180,8 +189,8 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float midGlow  = exp(-coreDist2 * 3.2) * 0.35 * lightBoost;
 
   // Multi-color iridescent blend inside each individual leaf (indigo, plum, crimson, magenta, jade)
-  float cSwirl1 = smoothstep(0.28, 0.72, fbm(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
-  float cSwirl2 = smoothstep(0.32, 0.76, fbm(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
+  float cSwirl1 = smoothstep(0.28, 0.72, fbm3(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
+  float cSwirl2 = smoothstep(0.32, 0.76, fbm3(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
   vec3 cJade    = vec3(0.04, 0.38, 0.48);
   vec3 cCrimson = vec3(0.68, 0.04, 0.30);
   vec3 cIndigo  = vec3(0.08, 0.16, 0.62);
