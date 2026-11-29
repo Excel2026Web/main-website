@@ -348,46 +348,60 @@ void main() {
 
     float h1 = fbm(q * 2.2 + w * 2.0 + 21.0);
     float h2 = fbm(q * 3.4 - w * 1.5 + 57.0);
-    float hA = clamp((h1 - 0.28) / 0.44 + 0.10 * p.x, 0.0, 1.0);
-    float hB = clamp((h2 - 0.28) / 0.44 - 0.10 * p.x, 0.0, 1.0);
+    // Balanced moody palette: purple/pink center, with blue, red, and cyan/teal splashes on both sides
+    float hA = clamp((h1 - 0.30) / 0.46 + 0.08 * p.x, 0.0, 0.85);
+    float hB = clamp((h2 - 0.30) / 0.46 - 0.08 * p.x, 0.0, 0.85);
     vec3 colA = palette(hA);
-    vec3 colB = palette(1.0 - hB);
-    float splashMix = smoothstep(0.40, 0.62, fbm(q * 2.8 + w * 2.5 + 90.0));
+    vec3 colB = palette(0.85 - hB);
+    float splashMix = smoothstep(0.40, 0.64, fbm(q * 2.8 + w * 2.5 + 90.0));
     vec3 hue = mix(colA, colB, splashMix);
 
-    float redAmt = smoothstep(0.58, 0.72, fbm(q * 3.0 + w * 1.8 + 310.0));
-    hue = mix(hue, RED, redAmt * 0.75);
+    // Subtle rich red patches scattered across both sides
+    float redAmt = smoothstep(0.60, 0.76, fbm(q * 3.0 + w * 1.8 + 310.0));
+    hue = mix(hue, RED, redAmt * 0.48);
 
+    // Blue / indigo pockets
+    float blueAmt = smoothstep(0.58, 0.74, fbm(q * 2.7 - w * 1.6 + 420.0));
+    hue = mix(hue, INDIGO, blueAmt * 0.55);
+
+    // Neon teal / cyan wisps on BOTH left and right sides
     float cy = fbm(q * 2.6 + w * 2.2 + 140.0);
-    float cyAmt = smoothstep(0.56, 0.72, cy + 0.10 * smoothstep(0.3, 0.7, abs(p.x)));
-    hue = mix(hue, CYAN, cyAmt * 0.85);
-    hue = mix(hue, mix(MAGENTA, PINK, 0.5), exp(-r * r / 0.03));
+    float cyAmt = smoothstep(0.55, 0.72, cy + 0.12 * smoothstep(0.28, 0.72, abs(p.x)));
+    hue = mix(hue, CYAN, cyAmt * 0.65 * smoothstep(0.18, 0.58, abs(p.x)));
 
-    float glow  = exp(-r * 2.6);
-    float rb    = (r - 0.58) / 0.2;
-    float band  = exp(-rb * rb) + 0.35 * smoothstep(0.12, 0.3, r) * (1.0 - smoothstep(0.4, 0.6, r));
-    float ex    = abs(p.x) - 0.62;
-    float ey    = p.y / (p.y > 0.0 ? 0.13 : 0.26);
+    // Center area: mix of light pink + dark purple
+    float centerMix = exp(-r * r / 0.065);
+    vec3 centerHue = mix(PURPLE * 0.85, mix(MAGENTA, PINK, 0.65), smoothstep(0.35, 0.75, neb));
+    hue = mix(hue, centerHue, centerMix * 0.85);
+
+    float glow  = exp(-r * 2.7);
+    float rb    = (r - 0.56) / 0.17;
+    float band  = exp(-rb * rb) * 0.85 + 0.25 * smoothstep(0.12, 0.30, r) * (1.0 - smoothstep(0.42, 0.62, r));
+    float ex    = abs(p.x) - 0.60;
+    float ey    = p.y / (p.y > 0.0 ? 0.13 : 0.25);
     float edges = exp(-(ex * ex / 0.016 + ey * ey));
-    float farDim  = mix(1.2, 0.25, smoothstep(-0.1, 0.4, p.y));
-    float sideOut = 1.0 - 0.8 * smoothstep(0.72, 1.05, abs(p.x));
-    float disc  = 1.0 - smoothstep(0.65, 1.0, r);
-    float mask  = ((glow * 0.75 + disc * 0.22 + band * 0.22) * farDim + edges * 0.4) * sideOut + 0.02;
+    float farDim  = mix(1.15, 0.22, smoothstep(-0.1, 0.4, p.y));
+    float sideOut = 1.0 - 0.82 * smoothstep(0.70, 1.02, abs(p.x));
+    float disc  = 1.0 - smoothstep(0.60, 0.95, r);
+    float mask  = ((glow * 0.70 + disc * 0.18 + band * 0.24) * farDim + edges * 0.42) * sideOut;
 
-    float cloud = smoothstep(0.38, 0.85, neb);
-    float blot  = smoothstep(0.50, 0.80, fbm(q * 4.0 + w * 3.0 + 200.0));
-    float gate2 = smoothstep(0.30, 0.62, neb2);
-    float intensity = mask * (0.03 + 1.0 * cloud * cloud + 0.8 * blot * blot) * gate2 * 1.25;
+    // Dark black floor between splashes, with visible rich color clouds
+    float cloud = smoothstep(0.42, 0.82, neb);
+    float blot  = smoothstep(0.52, 0.82, fbm(q * 4.0 + w * 3.0 + 200.0));
+    float gate2 = smoothstep(0.37, 0.68, neb2);
+    float intensity = mask * (0.04 + 0.95 * cloud * cloud + 0.75 * blot * blot) * gate2 * 1.15;
 
-    float filaments = pow(fil, 3.2) * ((band * 0.5 + disc * 0.25 + glow * 0.4) * farDim + edges * 1.1) * sideOut;
+    float filaments = pow(fil, 3.3) * ((band * 0.50 + disc * 0.22 + glow * 0.38) * farDim + edges * 0.95) * sideOut * gate2;
 
     float zap = ridged(q * 7.0 + w * 3.0);
-    float cyanWisp = pow(zap, 5.0) * (edges + cyAmt * disc * farDim * 0.7) * sideOut * 2.0;
+    float cyanWisp = pow(zap, 5.0) * (edges + cyAmt * disc * farDim * 0.6) * sideOut * 1.4;
 
+    // Dark black floor base with subtle deep purple near center
     float marble = fbm(p * vec2(7.0, 9.0) + 11.0);
-    vec3 base = vec3(0.03, 0.009, 0.045) * (0.45 + 1.0 * marble);
-    base += vec3(0.05, 0.015, 0.06) * exp(-r * 1.6);
+    vec3 base = vec3(0.008, 0.002, 0.014) * (0.4 + 0.9 * marble);
+    base += vec3(0.035, 0.008, 0.045) * exp(-r * 2.2);
 
+    // Inner pool ring only (outer big ring removed)
     float rings = ring(r, 0.135, 0.004) * 0.85;
     vec3 ringCol = mix(hue, vec3(1.0, 0.85, 0.95), 0.35);
 
@@ -398,7 +412,7 @@ void main() {
 
     vec3 floorCol = base;
     floorCol += hue * intensity;
-    floorCol += mix(hue, vec3(1.0), 0.2) * filaments * 1.1;
+    floorCol += mix(hue, vec3(0.9, 0.85, 1.0), 0.15) * filaments * 0.75;
     floorCol += CYAN * cyanWisp;
     floorCol += ringCol * rings;
     floorCol += poolCol * pool;
