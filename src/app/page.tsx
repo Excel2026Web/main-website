@@ -186,7 +186,6 @@ void main() {
     float brk2 = smoothstep(0.2, 0.8, noise(vec2(a * 3.5, 7.0) - t * 0.04));
     float rings = 0.0;
     rings += ring(r, 0.135, 0.004) * 0.85;
-    rings += ring(r, 0.185, 0.003) * 0.35 * (0.4 + 0.6 * brk1);
     rings += ring(r, 0.60,  0.004) * 0.22 * brk2;
     rings += ring(r, 0.93,  0.005) * 0.14 * brk1;
     vec3 ringCol = mix(hue, vec3(1.0, 0.85, 0.95), 0.35);
@@ -221,16 +220,7 @@ void main() {
     float streak = streakX * streakN * smoothstep(0.0, 0.015, poolY - uv.y) * (1.0 - 0.75 * downK);
     col += vec3(0.95, 0.55, 0.9) * streak;
 
-    /* sparkles in the floor (screen space so they stay crisp) */
-    float cs = 7.0 * uDpr;
-    vec2 cell = floor(frag / cs);
-    float hs = hash12(cell + 13.7);
-    vec2 ctr = (cell + 0.2 + 0.6 * hash22(cell)) * cs;
-    float dpx = length(frag - ctr) / uDpr;
-    float tw = 0.5 + 0.5 * sin(t * (0.8 + 2.5 * hs) + hs * 40.0);
-    float spark = step(0.968, hs) * smoothstep(1.4, 0.0, dpx) * tw * tw;
-    vec3 sparkCol = mix(hue, GOLD, step(0.993, hs) * step(0.0, lx));
-    col += spark * (sparkCol * 0.9 + 0.25) * horizonFade * (mask * 1.2 + 0.12);
+
   }
 
   /* ================= LIGHT SCATTER (above + below horizon) ================= */
