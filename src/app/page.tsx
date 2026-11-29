@@ -12,7 +12,7 @@ const CONFIG = {
   maxDpr: 1.75,
   leafTop: 0.12,
   leafBottom: 0.36,
-  leafWidth: 0.46,
+  leafWidth: 0.54,
   leafSeed: 4.0,
 };
 
@@ -167,9 +167,9 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Very dark sheer interior so overlapping leaves stay moody & transparent
+  // Richer, more color-filled interior while preserving translucent veining
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float sheer = mix(0.03, 0.24, pow(distFromCenter, 1.4)) + veins * 0.18 + foldRidge * 0.14;
+  float sheer = mix(0.22, 0.48, pow(distFromCenter, 1.15)) + veins * 0.24 + foldRidge * 0.18;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
@@ -189,14 +189,14 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
   baseHue = mix(baseHue, rimHue, veins * 0.34 + subRim * 0.24);
 
-  vec3 col = baseHue * (sheer * 0.60 + midGlow * 0.40);
-  col += mix(baseHue, rimHue, 0.55) * veins * (0.16 + 0.34 * subRim + coreGlow * 0.42);
-  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.52);
+  vec3 col = baseHue * (sheer * 0.85 + midGlow * 0.45);
+  col += mix(baseHue, rimHue, 0.55) * veins * (0.20 + 0.36 * subRim + coreGlow * 0.42);
+  col += rimHue * rim * (0.40 + 0.42 * foldRidge + coreGlow * 0.52);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
   col += heartTint * coreGlow * (0.22 + 0.38 * rim + 0.18 * veins);
 
-  float alpha = mask * clamp(0.18 + 0.36 * veins + 0.52 * rim + 0.20 * coreGlow, 0.0, 0.88);
+  float alpha = mask * clamp(0.42 + 0.34 * veins + 0.42 * rim + 0.18 * coreGlow, 0.0, 0.95);
   return vec4(col, alpha);
 }
 
@@ -298,9 +298,9 @@ void main() {
     float lcy = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
     // Normalize P relative to crown scale so leaves stay within the EXCEL heading width
     vec2 P = vec2((uv.x - 0.5) * aspect, uv.y - lcy);
-    float S = max(LW * 0.96, 0.20);
+    float S = max(LW * 1.12, 0.24);
 
-    if (abs(P.y) < LH * 3.2 && abs(P.x) < LW * 1.6) {
+    if (abs(P.y) < LH * 3.8 && abs(P.x) < LW * 1.8) {
       vec2 Pn = P / S;
       vec3 lc = vec3(0.0);
       vec4 l;
