@@ -1,8 +1,8 @@
 "use client";
-
 import { useEffect, useRef } from "react";
 import Image from "next/image";
 import textImg from "./assets/text.png";
+import Navbar from "./navbar";
 
 const CONFIG = {
   horizon: 0.38,
@@ -741,6 +741,7 @@ export default function Page() {
           display: "block",
         }}
       />
+      <Navbar />
       <Image
         src={textImg}
         alt="EXCEL"
