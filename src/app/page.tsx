@@ -372,6 +372,77 @@ void main() {
     }
   }
 
+  /* ================= HANGING STRANDS (from inside petals to E and L) ================= */
+  {
+    // Exact width fraction of the EXCEL <Image> (clamp(260px, 48vw, 720px))
+    float cssW = uRes.x / max(uDpr, 1.0);
+    float imgFrac = clamp(0.48 * cssW, 260.0, 720.0) / max(cssW, 1.0);
+
+    // Start from the bottom edge of the petals (0.72) down to E's start tip and L's end tip
+    float strandTop = 0.72;
+    float strandBotE = 0.52;
+    float strandBotL = 0.41;
+
+    if (uv.y > strandBotL - 0.01 && uv.y < strandTop + 0.01) {
+      float sw = sin(uMotion * 0.55) * 0.0012;
+
+      // Single delicate strand to "E" (top-left start tip of E)
+      float tE = clamp((strandTop - uv.y) / (strandTop - strandBotE), 0.0, 1.0);
+      float fadeE = smoothstep(strandTop + 0.005, strandTop - 0.03, uv.y)
+                  * smoothstep(strandBotE - 0.008, strandBotE + 0.012, uv.y);
+      float ex = 0.5 - imgFrac * 0.388;
+      float s1wobble = 0.0009 * sin(uv.y * 16.0 + uMotion * 1.1 + 1.0)
+                     + 0.0005 * sin(uv.y * 34.0 + uMotion * 0.7);
+      float s1x = ex + sw * tE + s1wobble * sin(tE * 3.14159);
+      float s1d = abs(uv.x - s1x);
+      float s1core = smoothstep(0.0011, 0.00015, s1d) * fadeE;
+      float s1glow = exp(-s1d * s1d / 0.000005) * 0.32 * fadeE;
+      vec3 strandCol1 = mix(vec3(0.78, 0.28, 0.62), vec3(0.98, 0.75, 0.92), tE);
+
+      // Single delicate strand to "L" (rightmost end tip of L)
+      float tL = clamp((strandTop - uv.y) / (strandTop - strandBotL), 0.0, 1.0);
+      float fadeL = smoothstep(strandTop + 0.005, strandTop - 0.03, uv.y)
+                  * smoothstep(strandBotL - 0.008, strandBotL + 0.012, uv.y);
+      float lx = 0.5 + imgFrac * 0.385;
+      float s2wobble = 0.0009 * sin(uv.y * 19.0 + uMotion * 1.0 + 3.7)
+                     + 0.0005 * sin(uv.y * 38.0 - uMotion * 0.6 + 1.1);
+      float s2x = lx + sw * tL + s2wobble * sin(tL * 3.14159);
+      float s2d = abs(uv.x - s2x);
+      float s2core = smoothstep(0.0011, 0.00015, s2d) * fadeL;
+      float s2glow = exp(-s2d * s2d / 0.000005) * 0.32 * fadeL;
+      vec3 strandCol2 = mix(vec3(0.65, 0.24, 0.80), vec3(0.95, 0.72, 0.96), tL);
+
+      // Short broken strand on "E" (less than half height, snaps/fades before petals)
+      float bTopE = 0.62;
+      float bBotE = 0.53;
+      float tbE = clamp((uv.y - bBotE) / (bTopE - bBotE), 0.0, 1.0);
+      float fadeBE = smoothstep(bBotE - 0.008, bBotE + 0.012, uv.y)
+                   * smoothstep(bTopE + 0.010, bTopE - 0.045, uv.y);
+      float exB = 0.5 - imgFrac * 0.315;
+      float sb1x = exB + sw * 0.6 * tbE + 0.0014 * sin(uv.y * 22.0 + uMotion * 1.2 + 2.1) * tbE;
+      float sb1d = abs(uv.x - sb1x);
+      float sb1core = smoothstep(0.0009, 0.00015, sb1d) * fadeBE;
+      float sb1glow = exp(-sb1d * sb1d / 0.000004) * 0.24 * fadeBE;
+
+      // Short broken strand on "L" (less than half height, snaps/fades before petals)
+      float bTopL = 0.59;
+      float bBotL = 0.48;
+      float tbL = clamp((uv.y - bBotL) / (bTopL - bBotL), 0.0, 1.0);
+      float fadeBL = smoothstep(bBotL - 0.008, bBotL + 0.012, uv.y)
+                   * smoothstep(bTopL + 0.010, bTopL - 0.045, uv.y);
+      float lxB = 0.5 + imgFrac * 0.335;
+      float sb2x = lxB + sw * 0.6 * tbL + 0.0014 * sin(uv.y * 24.0 - uMotion * 1.1 + 4.3) * tbL;
+      float sb2d = abs(uv.x - sb2x);
+      float sb2core = smoothstep(0.0009, 0.00015, sb2d) * fadeBL;
+      float sb2glow = exp(-sb2d * sb2d / 0.000004) * 0.24 * fadeBL;
+
+      col += strandCol1 * (s1core * 0.95 + s1glow);
+      col += strandCol2 * (s2core * 0.95 + s2glow);
+      col += strandCol1 * (sb1core * 0.85 + sb1glow);
+      col += strandCol2 * (sb2core * 0.85 + sb2glow);
+    }
+  }
+
   /* ================= LIGHT SCATTER ================= */
   vec2 bs = vec2((uv.x - 0.5) * ax, uv.y - poolY);
   float bloom = exp(-(bs.x * bs.x / 0.07 + bs.y * bs.y / 0.0035)) * 0.18
