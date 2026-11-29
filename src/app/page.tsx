@@ -12,8 +12,8 @@ const CONFIG = {
   cameraHeight: 0.11,
   /** Overall brightness of the floor. */
   exposure: 1.15,
-  /** Animation speed multiplier (0 = frozen). */
-  speed: 1.0,
+  /** Seed for the colour splash pattern — change it for a different (still static) layout. */
+  seed: 12.0,
   /** Max device pixel ratio (perf cap). */
   maxDpr: 1.75,
 };
@@ -97,7 +97,19 @@ const vec3 PURPLE  = vec3(0.50, 0.17, 0.74);
 const vec3 VIOLET  = vec3(0.45, 0.22, 0.88);
 const vec3 INDIGO  = vec3(0.22, 0.25, 0.88);
 const vec3 CYAN    = vec3(0.25, 0.80, 1.00);
-const vec3 GOLD    = vec3(1.00, 0.62, 0.30);
+const vec3 RED     = vec3(0.95, 0.16, 0.24);
+const vec3 EMBER   = vec3(1.00, 0.42, 0.26);
+
+// splash palette: indigo -> violet -> purple -> magenta -> pink -> red -> ember
+vec3 palette(float h) {
+  vec3 c = mix(INDIGO, VIOLET, smoothstep(0.00, 0.16, h));
+  c = mix(c, PURPLE,  smoothstep(0.14, 0.30, h));
+  c = mix(c, MAGENTA, smoothstep(0.30, 0.46, h));
+  c = mix(c, PINK,    smoothstep(0.46, 0.60, h));
+  c = mix(c, RED,     smoothstep(0.62, 0.78, h));
+  c = mix(c, EMBER,   smoothstep(0.93, 1.00, h) * 0.7);
+  return c;
+}
 
 void main() {
   vec2 frag = gl_FragCoord.xy;
@@ -121,35 +133,36 @@ void main() {
     vec2 p = vec2((uv.x - 0.5) * ax * z, z - 1.0); // floor coords, centre at (0,0)
     float r = length(p);
 
-    // slow swirl of the whole nebula around the centre
-    float sa = t * 0.012;
-    mat2 SW = mat2(cos(sa), -sin(sa), sin(sa), cos(sa));
-    vec2 q = SW * p;
+    // static seed offset (pattern never moves)
+    vec2 q = p + vec2(t * 0.731, t * 0.417);
 
     // domain-warped nebula
-    vec2 w = vec2(
-      fbm(q * 1.8 + vec2(0.0, t * 0.035)),
-      fbm(q * 1.8 + vec2(5.2, 1.3) - t * 0.028)
-    );
+    vec2 w = vec2(fbm(q * 1.8), fbm(q * 1.8 + vec2(5.2, 1.3)));
     float neb  = fbm(q * 2.6 + w * 1.7);
     float neb2 = fbm(q * 5.5 - w * 1.3 + 3.7);
-    float fil  = ridged(q * 3.0 + w * 2.2 + vec2(t * 0.04, 0.0));
+    float fil  = ridged(q * 3.0 + w * 2.2);
 
-    // lateral colour ramp
-    float lx = p.x;
-    float tl = clamp(abs(lx) / 0.95, 0.0, 1.0);
-    vec3 leftC = mix(MAGENTA, PURPLE, smoothstep(0.04, 0.38, tl));
-    leftC = mix(leftC, INDIGO, smoothstep(0.42, 0.62, tl));
-    leftC = mix(leftC, CYAN,   smoothstep(0.60, 0.74, tl));
-    leftC = mix(leftC, VIOLET, smoothstep(0.86, 1.0, tl));
-    vec3 rightC = mix(PINK, ROSE, smoothstep(0.10, 0.38, tl));
-    rightC = mix(rightC, VIOLET, smoothstep(0.42, 0.60, tl));
-    rightC = mix(rightC, CYAN,   smoothstep(0.62, 0.76, tl));
-    rightC = mix(rightC, GOLD,   0.5 * smoothstep(0.84, 1.0, tl));
-    vec3 hue = mix(leftC, rightC, smoothstep(-0.1, 0.1, lx));
-    // break up the ramp so it never looks like a clean gradient
-    hue = mix(hue, PURPLE, 0.35 * smoothstep(0.55, 0.8, neb2));
-    hue = mix(hue, MAGENTA, 0.25 * smoothstep(0.6, 0.85, w.x) * (1.0 - tl));
+    /* ---- colour SPLASHES: patches of every hue scattered over the whole floor ---- */
+    float h1 = fbm(q * 2.2 + w * 2.0 + 21.0);
+    float h2 = fbm(q * 3.4 - w * 1.5 + 57.0);
+    float hA = clamp((h1 - 0.28) / 0.44 + 0.10 * p.x, 0.0, 1.0); // tiny warm-right bias only
+    float hB = clamp((h2 - 0.28) / 0.44 - 0.10 * p.x, 0.0, 1.0);
+    vec3 colA = palette(hA);
+    vec3 colB = palette(1.0 - hB);                       // second layer, opposite end of palette
+    float splashMix = smoothstep(0.40, 0.62, fbm(q * 2.8 + w * 2.5 + 90.0));
+    vec3 hue = mix(colA, colB, splashMix);
+
+    // red blotches sprinkled anywhere
+    float redAmt = smoothstep(0.58, 0.72, fbm(q * 3.0 + w * 1.8 + 310.0));
+    hue = mix(hue, RED, redAmt * 0.75);
+
+    // cyan / blue splashes scattered around (a bit more toward the ellipse ends)
+    float cy = fbm(q * 2.6 + w * 2.2 + 140.0);
+    float cyAmt = smoothstep(0.56, 0.72, cy + 0.10 * smoothstep(0.3, 0.7, abs(p.x)));
+    hue = mix(hue, CYAN, cyAmt * 0.85);
+
+    // the pool warms its immediate surroundings to pink/magenta
+    hue = mix(hue, mix(MAGENTA, PINK, 0.5), exp(-r * r / 0.03));
 
     // where the energy lives
     float glow  = exp(-r * 2.6);
@@ -164,16 +177,19 @@ void main() {
     // doesn't read as a bright horizon line; give the near half more energy
     float farDim = mix(1.2, 0.25, smoothstep(-0.1, 0.4, p.y));
     float sideOut = 1.0 - 0.8 * smoothstep(0.72, 1.05, abs(p.x)); // dim past the ellipse ends
-    float mask  = ((glow * 0.9 + band * 0.42) * farDim + edges * 0.7) * sideOut + 0.03;
+    float disc  = 1.0 - smoothstep(0.65, 1.0, r);   // the whole ellipse interior gets colour
+    float mask  = ((glow * 0.75 + disc * 0.22 + band * 0.22) * farDim + edges * 0.4) * sideOut + 0.02;
 
-    float cloud = smoothstep(0.30, 0.82, neb);
-    float intensity = mask * (0.12 + 1.35 * cloud * cloud) * (0.45 + 1.0 * neb2); // smoky texture
+    float cloud = smoothstep(0.38, 0.85, neb);
+    float blot  = smoothstep(0.50, 0.80, fbm(q * 4.0 + w * 3.0 + 200.0)); // sparse splash blotches
+    float gate  = smoothstep(0.30, 0.62, neb2);                           // dark floor between splashes
+    float intensity = mask * (0.03 + 1.0 * cloud * cloud + 0.8 * blot * blot) * gate * 1.25;
 
-    float filaments = pow(fil, 3.2) * ((band * 0.55 + glow * 0.4) * farDim + edges * 1.1) * sideOut;
+    float filaments = pow(fil, 3.2) * ((band * 0.5 + disc * 0.25 + glow * 0.4) * farDim + edges * 1.1) * sideOut;
 
     // electric cyan wisps at the far left / right
-    float zap = ridged(q * 7.0 + w * 3.0 + vec2(0.0, t * 0.12));
-    float cyanWisp = pow(zap, 5.0) * edges * (0.8 + 0.2 * sin(t * 3.0 + q.x * 9.0)) * 2.2;
+    float zap = ridged(q * 7.0 + w * 3.0);
+    float cyanWisp = pow(zap, 5.0) * (edges + cyAmt * disc * farDim * 0.7) * sideOut * 2.0;
 
     // dark polished floor with faint marble veining
     float marble = fbm(p * vec2(7.0, 9.0) + 11.0);
@@ -182,8 +198,8 @@ void main() {
 
     // faint, broken guide rings (NOT portals: thin, tinted, partially missing)
     float a = atan(p.y, p.x);
-    float brk1 = smoothstep(0.25, 0.75, noise(vec2(a * 2.5, 1.0) + t * 0.05));
-    float brk2 = smoothstep(0.2, 0.8, noise(vec2(a * 3.5, 7.0) - t * 0.04));
+    float brk1 = smoothstep(0.25, 0.75, noise(vec2(a * 2.5, 1.0) + t));
+    float brk2 = smoothstep(0.2, 0.8, noise(vec2(a * 3.5, 7.0) - t));
     float rings = 0.0;
     rings += ring(r, 0.135, 0.004) * 0.85;
     rings += ring(r, 0.60,  0.004) * 0.22 * brk2;
@@ -191,7 +207,7 @@ void main() {
     vec3 ringCol = mix(hue, vec3(1.0, 0.85, 0.95), 0.35);
 
     // the bright pool of light at the centre
-    float pulse = 0.94 + 0.06 * sin(t * 1.3);
+    float pulse = 1.0;
     float pool  = exp(-pow(r / 0.128, 4.0)) * 0.85   // filled disc up to the inner ring
                 + exp(-r * r / 0.0035) * 2.2          // hot core
                 + exp(-r * r / 0.035) * 0.35;         // soft spill
@@ -199,7 +215,7 @@ void main() {
 
     vec3 floorCol = base;
     floorCol += hue * intensity;
-    floorCol += mix(hue, vec3(1.0), 0.15) * filaments * 0.8;
+    floorCol += mix(hue, vec3(1.0), 0.2) * filaments * 1.1;
     floorCol += CYAN * cyanWisp;
     floorCol += ringCol * rings;
     floorCol += poolCol * pool * pulse;
@@ -216,7 +232,7 @@ void main() {
     float sx = (uv.x - 0.5) * ax;
     float downK = clamp((poolY - uv.y) / max(poolY, 1e-3), 0.0, 1.0);
     float streakX = exp(-pow(sx / 0.025, 2.0)) * 0.45 + exp(-pow(sx / 0.11, 2.0)) * 0.12;
-    float streakN = 0.55 + 0.45 * noise(vec2(sx * 110.0, 0.5 + t * 0.05));
+    float streakN = 0.55 + 0.45 * noise(vec2(sx * 110.0, 0.5));
     float streak = streakX * streakN * smoothstep(0.0, 0.015, poolY - uv.y) * (1.0 - 0.75 * downK);
     col += vec3(0.95, 0.55, 0.9) * streak;
 
@@ -236,7 +252,7 @@ void main() {
 
   /* tone map + dither (kills banding on dark gradients) */
   col = vec3(1.0) - exp(-col * uExposure);
-  col += (hash12(frag + fract(t) * 91.7) - 0.5) / 255.0;
+  col += (hash12(frag) - 0.5) / 255.0;
 
   outColor = vec4(col, 1.0);
 }
@@ -318,6 +334,12 @@ export default function Page() {
     gl.uniform1f(gl.getUniformLocation(prog, "uExposure"), CONFIG.exposure);
 
     let dpr = 1;
+    const draw = () => {
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uTime, CONFIG.seed);
+      gl.uniform1f(uDpr, dpr);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
@@ -327,27 +349,13 @@ export default function Page() {
         canvas.height = h;
       }
       gl.viewport(0, 0, w, h);
+      draw(); // static: only redraw when the size changes
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const start = performance.now();
-    let raf = 0;
-
-    const draw = (now: number) => {
-      const t = reduceMotion ? 12 : ((now - start) / 1000) * CONFIG.speed + 12;
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uTime, t);
-      gl.uniform1f(uDpr, dpr);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!reduceMotion) raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-
     return () => {
-      cancelAnimationFrame(raf);
       ro.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteVertexArray(vao);
