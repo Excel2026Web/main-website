@@ -1,8 +1,8 @@
 "use client";
-
 import { useEffect, useRef } from "react";
 import Image from "next/image";
 import textImg from "./assets/text.png";
+import Navbar from "./navbar";
 
 const CONFIG = {
   horizon: 0.38,
@@ -10,9 +10,9 @@ const CONFIG = {
   exposure: 1.15,
   seed: 12.0,
   maxDpr: 1.75,
-  leafTop: 0.12,
-  leafBottom: 0.36,
-  leafWidth: 0.46,
+  leafTop: 0.17,
+  leafBottom: 0.41,
+  leafWidth: 0.54,
   leafSeed: 4.0,
 };
 
@@ -130,20 +130,23 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float s = vc / thick;
   if (abs(s) > 1.9) return vec4(0.0);
 
-  // Broad, rounded, cupped flower petal silhouette (full upper lobe, tapered cupped base)
-  float upperLobe = pow(max(0.0, 1.0 - x2), 0.36) * (0.96 + 0.14 * sin(xn * 2.4 + sd));
-  float lowerCup  = pow(max(0.0, 1.0 - x2), 0.68) * 0.74;
-  float profile = vc >= 0.0 ? upperLobe : lowerCup;
+  // True botanical petal silhouette: smooth, sculpted, cupped petal (not a blobby cloud)
+  float tc = clamp(xn * 0.5 + 0.5, 0.0, 1.0);
+  // Smooth lotus/rose petal profile: graceful taper at both tips, fuller curve in the upper-mid blade
+  float blade = sin(tc * 3.14159265);
+  float upperCurve = pow(blade, 0.55) * (0.86 + 0.24 * sin(tc * 3.14159265 * 2.0 + sd * 0.4));
+  float lowerCup   = pow(blade, 0.90) * 0.58;
+  float profile = vc >= 0.0 ? upperCurve : lowerCup;
 
-  // Softly scalloped, organic ruffled petal margin with gentle silk ripple
+  // Gentle, flowing silk wave along the petal rim (smooth, NOT bumpy cloud-noise)
   float sideSign = vc >= 0.0 ? 1.0 : -1.0;
-  vec2 flow = vec2(uMotion * 0.08, uMotion * 0.05);
-  float ruffle = (fbm(vec2(xn * 3.2 + sideSign * 1.5, s * 1.2) + sd + flow) - 0.5) * 0.38
-               + (fbm(vec2(xn * 7.5 + sideSign * 0.8, s * 2.1) + sd * 1.7 - flow * 0.7) - 0.5) * 0.15;
-  ruffle *= smoothstep(1.02, 0.15, abs(xn));
+  vec2 flow = vec2(uMotion * 0.06, uMotion * 0.04);
+  float wave = sin(xn * 4.5 + sd + uMotion * 0.4) * 0.07
+             + (fbm(vec2(xn * 2.0 + sideSign * 0.8, s * 0.9) + sd + flow) - 0.5) * 0.14;
+  wave *= smoothstep(1.0, 0.15, abs(xn));
 
-  float d = abs(s) - profile * (1.0 + ruffle);
-  float endMask = 1.0 - smoothstep(0.90, 1.05, abs(xn));
+  float d = abs(s) - profile * (1.0 + wave);
+  float endMask = 1.0 - smoothstep(0.92, 1.02, abs(xn));
 
   float aa = max(fwidth(d), 0.012);
   float mask = (1.0 - smoothstep(-aa, aa, d)) * endMask;
@@ -167,9 +170,9 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Very dark sheer interior so overlapping leaves stay moody & transparent
+  // Richer, more color-filled interior while preserving translucent veining
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float sheer = mix(0.03, 0.24, pow(distFromCenter, 1.4)) + veins * 0.18 + foldRidge * 0.14;
+  float sheer = mix(0.22, 0.48, pow(distFromCenter, 1.15)) + veins * 0.24 + foldRidge * 0.18;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
@@ -189,15 +192,133 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
   baseHue = mix(baseHue, rimHue, veins * 0.34 + subRim * 0.24);
 
-  vec3 col = baseHue * (sheer * 0.60 + midGlow * 0.40);
-  col += mix(baseHue, rimHue, 0.55) * veins * (0.16 + 0.34 * subRim + coreGlow * 0.42);
-  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.52);
+  vec3 col = baseHue * (sheer * 0.85 + midGlow * 0.45);
+  col += mix(baseHue, rimHue, 0.55) * veins * (0.20 + 0.36 * subRim + coreGlow * 0.42);
+  col += rimHue * rim * (0.40 + 0.42 * foldRidge + coreGlow * 0.52);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
   col += heartTint * coreGlow * (0.22 + 0.38 * rim + 0.18 * veins);
 
-  float alpha = mask * clamp(0.18 + 0.36 * veins + 0.52 * rim + 0.20 * coreGlow, 0.0, 0.88);
+  float alpha = mask * clamp(0.42 + 0.34 * veins + 0.42 * rim + 0.18 * coreGlow, 0.0, 0.95);
   return vec4(col, alpha);
+}
+
+/* ---------- FACETED DISCO BALL / DARK ICOSAHEDRON CRYSTAL (STATIC) ---------- */
+vec3 discoBall(vec2 uv, float aspect, vec2 centerUV, float radius, float seed, vec3 tintDark, vec3 tintAccent) {
+  vec2 cUV = centerUV;
+  vec2 p = vec2((uv.x - cUV.x) * aspect, uv.y - cUV.y);
+  vec3 res = vec3(0.0);
+
+  // Ultra-thin (1px) short hanging thread from top vertex of crystal fading out shortly above
+  float topVertexY = cUV.y + radius * 1.255;
+  float threadTop = topVertexY + 0.14;
+  if (uv.y > topVertexY - 0.002 && uv.y < threadTop) {
+    float td = abs(uv.x - cUV.x);
+    float pxW = 1.0 / max(uRes.x, 1.0);
+    float tCore = smoothstep(pxW * 1.2, pxW * 0.15, td);
+    float tFade = smoothstep(threadTop, topVertexY + 0.025, uv.y)
+                * smoothstep(topVertexY - 0.003, topVertexY + 0.004, uv.y);
+    res += vec3(0.72, 0.55, 0.78) * tCore * 0.52 * tFade;
+  }
+
+  float r = length(p);
+  if (r > radius * 1.38) return res;
+
+  // Orthographic ray into icosahedron space (scaled so top vertex sits at +1.258 * radius)
+  vec3 ro = vec3(p / radius, 2.0);
+  vec3 rd = vec3(0.0, 0.0, -1.0);
+
+  // Rotate around Y slightly per crystal, then rotate around X so vertex (0,1,phi) points straight UP
+  float ry = 0.22 * sin(seed * 1.3);
+  float cry = cos(ry), sry = sin(ry);
+  mat2 rotY = mat2(cry, -sry, sry, cry);
+  float cx = 0.5257311, sx = 0.8506508;
+  mat2 rotX = mat2(cx, sx, -sx, cx);
+
+  ro.xz = rotY * ro.xz;
+  rd.xz = rotY * rd.xz;
+  ro.yz = rotX * ro.yz;
+  rd.yz = rotX * rd.yz;
+
+  // 10 face-pair slab normals of a regular icosahedron
+  vec3 n[10];
+  n[0] = vec3( 0.577350,  0.577350,  0.577350);
+  n[1] = vec3(-0.577350,  0.577350,  0.577350);
+  n[2] = vec3( 0.577350, -0.577350,  0.577350);
+  n[3] = vec3( 0.577350,  0.577350, -0.577350);
+  n[4] = vec3( 0.000000,  0.934172,  0.356822);
+  n[5] = vec3( 0.000000, -0.934172,  0.356822);
+  n[6] = vec3( 0.356822,  0.000000,  0.934172);
+  n[7] = vec3( 0.356822,  0.000000, -0.934172);
+  n[8] = vec3( 0.934172,  0.356822,  0.000000);
+  n[9] = vec3(-0.934172,  0.356822,  0.000000);
+
+  float tNear = -1e5;
+  float tFar = 1e5;
+  vec3 hitN = vec3(0.0, 0.0, 1.0);
+  int hitIdx = -1;
+
+  for (int i = 0; i < 10; i++) {
+    float denom = dot(rd, n[i]);
+    float num = dot(ro, n[i]);
+    if (abs(denom) < 1e-5) {
+      if (abs(num) > 1.0) return res;
+    } else {
+      float t0 = (-1.0 - num) / denom;
+      float t1 = ( 1.0 - num) / denom;
+      float tMin = min(t0, t1);
+      float tMax = max(t0, t1);
+      if (tMin > tNear) {
+        tNear = tMin;
+        hitN = denom < 0.0 ? n[i] : -n[i];
+        hitIdx = i;
+      }
+      tFar = min(tFar, tMax);
+    }
+  }
+
+  if (tNear < tFar && hitIdx >= 0) {
+    vec3 hitPos = ro + rd * tNear;
+
+    // Exact distance to nearest straight triangular facet edge
+    float edgeDist = 1.0;
+    for (int i = 0; i < 10; i++) {
+      if (i != hitIdx) {
+        edgeDist = min(edgeDist, 1.0 - abs(dot(hitPos, n[i])));
+      }
+    }
+    float edgeLine = smoothstep(0.032, 0.0, edgeDist);
+    float aaEdge = smoothstep(0.0, 0.015, 1.0 - abs(dot(hitPos, n[hitIdx])) + 0.015);
+
+    // Transform hit normal back to screen space for lighting
+    vec3 wn = hitN;
+    mat2 invX = mat2(cx, -sx, sx, cx);
+    mat2 invY = mat2(cry, sry, -sry, cry);
+    wn.yz = invX * wn.yz;
+    wn.xz = invY * wn.xz;
+
+    // Light from the center/upper-side so 1-2 crisp facets catch bright specular sheen
+    vec3 L = normalize(vec3(0.5 - cUV.x, 0.45, 0.65));
+    vec3 V = vec3(0.0, 0.0, 1.0);
+    vec3 H = normalize(L + V);
+
+    float diff = max(dot(wn, L), 0.0);
+    float spec = pow(max(dot(wn, H), 0.0), 12.0);
+    float rimDiff = max(dot(wn, normalize(vec3(0.0, -0.7, 0.4))), 0.0);
+
+    // Dark smoky amethyst/obsidian crystal facets (uniform, no harsh bright triangle)
+    float smoke = fbm(hitPos.xy * 3.8 + seed);
+    float facetVar = hash12(vec2(float(hitIdx) * 3.1, seed));
+    vec3 baseCol = mix(tintDark, tintAccent, facetVar * 0.45 + smoke * 0.30);
+
+    vec3 crystal = baseCol * (0.24 + 0.45 * diff + 0.25 * rimDiff);
+    crystal += tintAccent * spec * 0.22;
+    crystal += mix(tintAccent, vec3(0.85, 0.60, 0.85), 0.35) * edgeLine * (0.16 + 0.25 * diff);
+
+    res += crystal * aaEdge;
+  }
+
+  return res;
 }
 
 void main() {
@@ -227,46 +348,60 @@ void main() {
 
     float h1 = fbm(q * 2.2 + w * 2.0 + 21.0);
     float h2 = fbm(q * 3.4 - w * 1.5 + 57.0);
-    float hA = clamp((h1 - 0.28) / 0.44 + 0.10 * p.x, 0.0, 1.0);
-    float hB = clamp((h2 - 0.28) / 0.44 - 0.10 * p.x, 0.0, 1.0);
+    // Balanced moody palette: purple/pink center, with blue, red, and cyan/teal splashes on both sides
+    float hA = clamp((h1 - 0.30) / 0.46 + 0.08 * p.x, 0.0, 0.85);
+    float hB = clamp((h2 - 0.30) / 0.46 - 0.08 * p.x, 0.0, 0.85);
     vec3 colA = palette(hA);
-    vec3 colB = palette(1.0 - hB);
-    float splashMix = smoothstep(0.40, 0.62, fbm(q * 2.8 + w * 2.5 + 90.0));
+    vec3 colB = palette(0.85 - hB);
+    float splashMix = smoothstep(0.40, 0.64, fbm(q * 2.8 + w * 2.5 + 90.0));
     vec3 hue = mix(colA, colB, splashMix);
 
-    float redAmt = smoothstep(0.58, 0.72, fbm(q * 3.0 + w * 1.8 + 310.0));
-    hue = mix(hue, RED, redAmt * 0.75);
+    // Subtle rich red patches scattered across both sides
+    float redAmt = smoothstep(0.60, 0.76, fbm(q * 3.0 + w * 1.8 + 310.0));
+    hue = mix(hue, RED, redAmt * 0.48);
 
+    // Blue / indigo pockets
+    float blueAmt = smoothstep(0.58, 0.74, fbm(q * 2.7 - w * 1.6 + 420.0));
+    hue = mix(hue, INDIGO, blueAmt * 0.55);
+
+    // Neon teal / cyan wisps on BOTH left and right sides
     float cy = fbm(q * 2.6 + w * 2.2 + 140.0);
-    float cyAmt = smoothstep(0.56, 0.72, cy + 0.10 * smoothstep(0.3, 0.7, abs(p.x)));
-    hue = mix(hue, CYAN, cyAmt * 0.85);
-    hue = mix(hue, mix(MAGENTA, PINK, 0.5), exp(-r * r / 0.03));
+    float cyAmt = smoothstep(0.55, 0.72, cy + 0.12 * smoothstep(0.28, 0.72, abs(p.x)));
+    hue = mix(hue, CYAN, cyAmt * 0.65 * smoothstep(0.18, 0.58, abs(p.x)));
 
-    float glow  = exp(-r * 2.6);
-    float rb    = (r - 0.58) / 0.2;
-    float band  = exp(-rb * rb) + 0.35 * smoothstep(0.12, 0.3, r) * (1.0 - smoothstep(0.4, 0.6, r));
-    float ex    = abs(p.x) - 0.62;
-    float ey    = p.y / (p.y > 0.0 ? 0.13 : 0.26);
+    // Center area: mix of light pink + dark purple
+    float centerMix = exp(-r * r / 0.065);
+    vec3 centerHue = mix(PURPLE * 0.85, mix(MAGENTA, PINK, 0.65), smoothstep(0.35, 0.75, neb));
+    hue = mix(hue, centerHue, centerMix * 0.85);
+
+    float glow  = exp(-r * 2.7);
+    float rb    = (r - 0.56) / 0.17;
+    float band  = exp(-rb * rb) * 0.85 + 0.25 * smoothstep(0.12, 0.30, r) * (1.0 - smoothstep(0.42, 0.62, r));
+    float ex    = abs(p.x) - 0.60;
+    float ey    = p.y / (p.y > 0.0 ? 0.13 : 0.25);
     float edges = exp(-(ex * ex / 0.016 + ey * ey));
-    float farDim  = mix(1.2, 0.25, smoothstep(-0.1, 0.4, p.y));
-    float sideOut = 1.0 - 0.8 * smoothstep(0.72, 1.05, abs(p.x));
-    float disc  = 1.0 - smoothstep(0.65, 1.0, r);
-    float mask  = ((glow * 0.75 + disc * 0.22 + band * 0.22) * farDim + edges * 0.4) * sideOut + 0.02;
+    float farDim  = mix(1.15, 0.22, smoothstep(-0.1, 0.4, p.y));
+    float sideOut = 1.0 - 0.82 * smoothstep(0.70, 1.02, abs(p.x));
+    float disc  = 1.0 - smoothstep(0.60, 0.95, r);
+    float mask  = ((glow * 0.70 + disc * 0.18 + band * 0.24) * farDim + edges * 0.42) * sideOut;
 
-    float cloud = smoothstep(0.38, 0.85, neb);
-    float blot  = smoothstep(0.50, 0.80, fbm(q * 4.0 + w * 3.0 + 200.0));
-    float gate2 = smoothstep(0.30, 0.62, neb2);
-    float intensity = mask * (0.03 + 1.0 * cloud * cloud + 0.8 * blot * blot) * gate2 * 1.25;
+    // Dark black floor between splashes, with visible rich color clouds
+    float cloud = smoothstep(0.42, 0.82, neb);
+    float blot  = smoothstep(0.52, 0.82, fbm(q * 4.0 + w * 3.0 + 200.0));
+    float gate2 = smoothstep(0.37, 0.68, neb2);
+    float intensity = mask * (0.04 + 0.95 * cloud * cloud + 0.75 * blot * blot) * gate2 * 1.15;
 
-    float filaments = pow(fil, 3.2) * ((band * 0.5 + disc * 0.25 + glow * 0.4) * farDim + edges * 1.1) * sideOut;
+    float filaments = pow(fil, 3.3) * ((band * 0.50 + disc * 0.22 + glow * 0.38) * farDim + edges * 0.95) * sideOut * gate2;
 
     float zap = ridged(q * 7.0 + w * 3.0);
-    float cyanWisp = pow(zap, 5.0) * (edges + cyAmt * disc * farDim * 0.7) * sideOut * 2.0;
+    float cyanWisp = pow(zap, 5.0) * (edges + cyAmt * disc * farDim * 0.6) * sideOut * 1.4;
 
+    // Dark black floor base with subtle deep purple near center
     float marble = fbm(p * vec2(7.0, 9.0) + 11.0);
-    vec3 base = vec3(0.03, 0.009, 0.045) * (0.45 + 1.0 * marble);
-    base += vec3(0.05, 0.015, 0.06) * exp(-r * 1.6);
+    vec3 base = vec3(0.008, 0.002, 0.014) * (0.4 + 0.9 * marble);
+    base += vec3(0.035, 0.008, 0.045) * exp(-r * 2.2);
 
+    // Inner pool ring only (outer big ring removed)
     float rings = ring(r, 0.135, 0.004) * 0.85;
     vec3 ringCol = mix(hue, vec3(1.0, 0.85, 0.95), 0.35);
 
@@ -277,7 +412,7 @@ void main() {
 
     vec3 floorCol = base;
     floorCol += hue * intensity;
-    floorCol += mix(hue, vec3(1.0), 0.2) * filaments * 1.1;
+    floorCol += mix(hue, vec3(0.9, 0.85, 1.0), 0.15) * filaments * 0.75;
     floorCol += CYAN * cyanWisp;
     floorCol += ringCol * rings;
     floorCol += poolCol * pool;
@@ -290,6 +425,57 @@ void main() {
     col += floorCol;
   }
 
+  /* ================= CENTRAL FALLING LIGHT RAYS ================= */
+  {
+    float bx = (uv.x - 0.5) * ax;
+    if (uv.y > poolY - 0.02 && abs(bx) < 0.25) {
+      float vMask = smoothstep(poolY - 0.015, poolY + 0.028, uv.y);
+
+      // Dense, natural multi-frequency falling light rays with gentle vertical shimmer
+      float yDrift = uv.y * 1.4 + uMotion * 0.12;
+      float r1 = pow(noise(vec2(bx * 75.0,  yDrift * 0.45)), 2.0);
+      float r2 = pow(noise(vec2(bx * 185.0 + 17.3, -yDrift * 0.55)), 2.8);
+      float r3 = pow(noise(vec2(bx * 380.0 + 43.1,  yDrift * 0.35)), 3.6);
+      float r4 = pow(noise(vec2(bx * 680.0 + 89.7, -yDrift * 0.50)), 4.2);
+      float r5 = pow(noise(vec2(bx * 1050.0 + 131.2, yDrift * 0.30)), 4.8);
+      float rays = r1 * 0.38 + r2 * 0.48 + r3 * 0.58 + r4 * 0.62 + r5 * 0.55;
+
+      // Envelope: bright tight spine + scattered volumetric curtain + soft outer atmospheric haze
+      float spine   = exp(-bx * bx / 0.00050);
+      float curtain = exp(-bx * bx / 0.0075);
+      float atmo    = exp(-bx * bx / 0.018) * 0.14;
+      float outerFade = 1.0 - smoothstep(0.09, 0.20, abs(bx));
+
+      // Vertical intensity profile: strong at top, petal heart, and floor impact; gentler behind EXCEL
+      float yTop  = smoothstep(0.62, 0.98, uv.y) * 0.55;
+      float yPool = exp(-max(uv.y - poolY, 0.0) / 0.12) * 0.52;
+      float yBase = 0.34 + yTop + yPool;
+
+      // Billowing domain-warped smoke at the bottom of the beam (around & above the floor hole)
+      float dyPool = max(uv.y - poolY, 0.0);
+      float smokeEnv = exp(-dyPool / 0.14) * smoothstep(poolY - 0.01, poolY + 0.035, uv.y);
+      vec2 smokeCoord = vec2(bx * 13.0, dyPool * 7.0 + uMotion * 0.14);
+      vec2 sw = vec2(fbm(smokeCoord + 3.1), fbm(smokeCoord + vec2(6.4, 2.2)));
+      float smokeBillow = fbm(smokeCoord + sw * 1.7);
+      float smokeDetail = fbm(smokeCoord * 2.2 - sw * 1.2 + 9.5);
+      float smoke = smoothstep(0.36, 0.78, smokeBillow * 0.7 + smokeDetail * 0.35)
+                  * smokeEnv * exp(-bx * bx / 0.0055) * 0.75;
+
+      // Theme-matched colors: pale rose-white core -> magenta mid -> deep violet outer rays
+      vec3 rayCore  = vec3(1.00, 0.88, 0.96);
+      vec3 rayMid   = vec3(0.90, 0.32, 0.68);
+      vec3 rayOuter = vec3(0.42, 0.15, 0.72);
+      float edgeMix = smoothstep(0.015, 0.13, abs(bx));
+      vec3 rayCol = mix(rayMid, rayOuter, edgeMix);
+      rayCol = mix(rayCol, rayCore, spine * 0.85);
+
+      vec3 smokeCol = mix(vec3(0.55, 0.18, 0.65), vec3(0.98, 0.68, 0.88), smokeBillow * spine + 0.25);
+
+      float beamStrength = (spine * 0.44 + (curtain * rays * 0.82 + atmo)) * yBase * outerFade;
+      col += (rayCol * beamStrength + smokeCol * smoke) * vMask * 0.78;
+    }
+  }
+
   /* ================= LEAF ================= */
   {
     float widthFrac = mix(0.68, uLeafWidth, smoothstep(0.7, 1.4, aspect));
@@ -298,9 +484,9 @@ void main() {
     float lcy = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
     // Normalize P relative to crown scale so leaves stay within the EXCEL heading width
     vec2 P = vec2((uv.x - 0.5) * aspect, uv.y - lcy);
-    float S = max(LW * 0.96, 0.20);
+    float S = max(LW * 1.12, 0.24);
 
-    if (abs(P.y) < LH * 3.2 && abs(P.x) < LW * 1.6) {
+    if (abs(P.y) < LH * 3.8 && abs(P.x) < LW * 1.8) {
       vec2 Pn = P / S;
       vec3 lc = vec3(0.0);
       vec4 l;
@@ -316,50 +502,41 @@ void main() {
       vec3 rIceBlue = vec3(0.42, 0.68, 1.00);
       vec3 rJade    = vec3(0.18, 0.72, 0.76);
 
-      // --- BACK LAYER: broad, cupped upper-left, center-back, and upper-right petals ---
-      l = petal(Pn, vec2(-0.56,  0.12), -0.44, 0.38, 0.22,  0.10,  3.0, dPlum, dIndigo, dCobalt, 0.35);
+      // --- BACK LAYER: sweeping, sculpted outer petals ---
+      l = petal(Pn, vec2(-0.50,  0.10), -0.52, 0.42, 0.18,  0.14,  3.0, dPlum, dIndigo, dCobalt, 0.35);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2(-0.24,  0.10), -0.24, 0.36, 0.23,  0.09, 11.0, dCrimson, dPlum, rRose * 0.85, 0.70);
+      l = petal(Pn, vec2(-0.20,  0.09), -0.26, 0.38, 0.19,  0.12, 11.0, dCrimson, dPlum, rRose * 0.85, 0.70);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.04,  0.08),  0.06, 0.38, 0.22,  0.08, 19.0, dPlum, dIndigo, rIceBlue * 0.75, 0.85);
+      l = petal(Pn, vec2( 0.02,  0.08),  0.04, 0.38, 0.18,  0.11, 19.0, dPlum, dIndigo, rIceBlue * 0.75, 0.85);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.36,  0.11),  0.40, 0.42, 0.24,  0.08, 27.0, dPlum, dIndigo, rIceBlue * 0.80, 0.70);
+      l = petal(Pn, vec2( 0.32,  0.10),  0.46, 0.44, 0.19,  0.13, 27.0, dPlum, dIndigo, rIceBlue * 0.80, 0.70);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.62,  0.15),  0.50, 0.32, 0.19,  0.07, 35.0, dIndigo, dPlum, dCobalt, 0.35);
+      // --- MID LAYER: flared side & central cupped petals ---
+      l = petal(Pn, vec2(-0.52, -0.02), -0.22, 0.38, 0.15,  0.09, 43.0, dIndigo, dJade * 0.85, rJade * 0.70, 0.35);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      // --- MID LAYER: broad cupped side & central overlapping petals ---
-      l = petal(Pn, vec2(-0.54, -0.02), -0.16, 0.36, 0.18,  0.07, 43.0, dIndigo, dJade * 0.85, rJade * 0.70, 0.35);
+      l = petal(Pn, vec2(-0.22,  0.02), -0.18, 0.36, 0.17,  0.12, 51.0, dCrimson, dMagenta, rRose, 0.85);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2(-0.24,  0.02), -0.20, 0.34, 0.22,  0.11, 51.0, dCrimson, dMagenta, rRose, 0.85);
+      l = petal(Pn, vec2( 0.22,  0.03),  0.28, 0.38, 0.17,  0.11, 59.0, dMagenta * 0.7, dPlum, rIceBlue, 0.90);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.22,  0.03),  0.32, 0.36, 0.22,  0.09, 59.0, dMagenta * 0.7, dPlum, rIceBlue, 0.90);
+      l = petal(Pn, vec2( 0.52, -0.03),  0.22, 0.36, 0.15,  0.08, 67.0, dPlum, dCrimson, rRose * 0.70, 0.40);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.54, -0.04),  0.18, 0.34, 0.18,  0.06, 67.0, dPlum, dCrimson, rRose * 0.70, 0.40);
+      // --- FRONT CLUSTER: crisp cupped foreground petals ---
+      l = petal(Pn, vec2(-0.10, -0.01), -0.10, 0.30, 0.14,  0.10, 75.0, dMagenta, dCrimson, rRose, 0.95);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      // --- FRONT CLUSTER: cupped center-left & center-ruby petals ---
-      l = petal(Pn, vec2(-0.10, -0.01), -0.10, 0.28, 0.18,  0.09, 75.0, dMagenta, dCrimson, rRose, 0.95);
+      l = petal(Pn, vec2( 0.12, -0.03),  0.14, 0.32, 0.15,  0.11, 83.0, dCrimson, dPlum, rIceBlue * 0.95, 1.0);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
-      l = petal(Pn, vec2( 0.14, -0.03),  0.18, 0.30, 0.19,  0.10, 83.0, dCrimson, dPlum, rIceBlue * 0.95, 1.0);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
-
-      // --- LOWER SCATTERED PETALS: rounded petals along the bottom (jade + magenta) ---
-      l = petal(Pn, vec2(-0.32, -0.08), -0.08, 0.26, 0.14, -0.03, 91.0, dJade * 0.85, dPlum, rJade * 0.80, 0.55);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
-
-      l = petal(Pn, vec2( 0.00, -0.10),  0.04, 0.28, 0.15, -0.02, 99.0, dMagenta * 0.75, dJade * 0.8, rRose * 0.80, 0.70);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
-
-      l = petal(Pn, vec2( 0.34, -0.09),  0.12, 0.26, 0.14, -0.03,107.0, dCrimson * 0.85, dJade * 0.75, rJade * 0.75, 0.55);
+      // --- LOWER CUPPED PETAL BASE: smooth lower petals (jade + magenta) ---
+      l = petal(Pn, vec2( 0.00, -0.08),  0.02, 0.36, 0.12,  0.05, 99.0, dMagenta * 0.75, dJade * 0.8, rRose * 0.80, 0.70);
       lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
 
       // Downward reflection / backlit core spill onto the space below the leaves
@@ -370,6 +547,94 @@ void main() {
 
       col += lc + gHalo;
     }
+  }
+
+  /* ================= HANGING STRANDS (from inside petals to E and L) ================= */
+  {
+    // Exact width fraction of the EXCEL <Image> (clamp(260px, 48vw, 720px))
+    float cssW = uRes.x / max(uDpr, 1.0);
+    float imgFrac = clamp(0.48 * cssW, 260.0, 720.0) / max(cssW, 1.0);
+
+    // Start from the bottom edge of the petals (0.67) down to E's start tip and L's end tip
+    float strandTop = 0.67;
+    float strandBotE = 0.52;
+    float strandBotL = 0.41;
+
+    if (uv.y > strandBotL - 0.01 && uv.y < strandTop + 0.01) {
+      float sw = sin(uMotion * 0.55) * 0.0012;
+
+      // Single delicate strand to "E" (top-left start tip of E)
+      float tE = clamp((strandTop - uv.y) / (strandTop - strandBotE), 0.0, 1.0);
+      float fadeE = smoothstep(strandTop + 0.005, strandTop - 0.03, uv.y)
+                  * smoothstep(strandBotE - 0.008, strandBotE + 0.012, uv.y);
+      float ex = 0.5 - imgFrac * 0.388;
+      float s1wobble = 0.0009 * sin(uv.y * 16.0 + uMotion * 1.1 + 1.0)
+                     + 0.0005 * sin(uv.y * 34.0 + uMotion * 0.7);
+      float s1x = ex + sw * tE + s1wobble * sin(tE * 3.14159);
+      float s1d = abs(uv.x - s1x);
+      float s1core = smoothstep(0.0011, 0.00015, s1d) * fadeE;
+      float s1glow = exp(-s1d * s1d / 0.000005) * 0.32 * fadeE;
+      vec3 strandCol1 = mix(vec3(0.78, 0.28, 0.62), vec3(0.98, 0.75, 0.92), tE);
+
+      // Single delicate strand to "L" (rightmost end tip of L)
+      float tL = clamp((strandTop - uv.y) / (strandTop - strandBotL), 0.0, 1.0);
+      float fadeL = smoothstep(strandTop + 0.005, strandTop - 0.03, uv.y)
+                  * smoothstep(strandBotL - 0.008, strandBotL + 0.012, uv.y);
+      float lx = 0.5 + imgFrac * 0.385;
+      float s2wobble = 0.0009 * sin(uv.y * 19.0 + uMotion * 1.0 + 3.7)
+                     + 0.0005 * sin(uv.y * 38.0 - uMotion * 0.6 + 1.1);
+      float s2x = lx + sw * tL + s2wobble * sin(tL * 3.14159);
+      float s2d = abs(uv.x - s2x);
+      float s2core = smoothstep(0.0011, 0.00015, s2d) * fadeL;
+      float s2glow = exp(-s2d * s2d / 0.000005) * 0.32 * fadeL;
+      vec3 strandCol2 = mix(vec3(0.65, 0.24, 0.80), vec3(0.95, 0.72, 0.96), tL);
+
+      // Short broken strand on "E" (less than half height, snaps/fades before petals)
+      float bTopE = 0.62;
+      float bBotE = 0.53;
+      float tbE = clamp((uv.y - bBotE) / (bTopE - bBotE), 0.0, 1.0);
+      float fadeBE = smoothstep(bBotE - 0.008, bBotE + 0.012, uv.y)
+                   * smoothstep(bTopE + 0.010, bTopE - 0.045, uv.y);
+      float exB = 0.5 - imgFrac * 0.315;
+      float sb1x = exB + sw * 0.6 * tbE + 0.0014 * sin(uv.y * 22.0 + uMotion * 1.2 + 2.1) * tbE;
+      float sb1d = abs(uv.x - sb1x);
+      float sb1core = smoothstep(0.0009, 0.00015, sb1d) * fadeBE;
+      float sb1glow = exp(-sb1d * sb1d / 0.000004) * 0.24 * fadeBE;
+
+      // Short broken strand on "L" (less than half height, snaps/fades before petals)
+      float bTopL = 0.59;
+      float bBotL = 0.48;
+      float tbL = clamp((uv.y - bBotL) / (bTopL - bBotL), 0.0, 1.0);
+      float fadeBL = smoothstep(bBotL - 0.008, bBotL + 0.012, uv.y)
+                   * smoothstep(bTopL + 0.010, bTopL - 0.045, uv.y);
+      float lxB = 0.5 + imgFrac * 0.335;
+      float sb2x = lxB + sw * 0.6 * tbL + 0.0014 * sin(uv.y * 24.0 - uMotion * 1.1 + 4.3) * tbL;
+      float sb2d = abs(uv.x - sb2x);
+      float sb2core = smoothstep(0.0009, 0.00015, sb2d) * fadeBL;
+      float sb2glow = exp(-sb2d * sb2d / 0.000004) * 0.24 * fadeBL;
+
+      col += strandCol1 * (s1core * 0.95 + s1glow);
+      col += strandCol2 * (s2core * 0.95 + s2glow);
+      col += strandCol1 * (sb1core * 0.85 + sb1glow);
+      col += strandCol2 * (sb2core * 0.85 + sb2glow);
+    }
+  }
+
+  /* ================= HANGING DISCO BALLS (3 left, 2 right, dark crystal) ================= */
+  {
+    vec3 cObsidian = vec3(0.06, 0.02, 0.10);
+    vec3 cDarkPlum = vec3(0.18, 0.04, 0.24);
+    vec3 cAmethyst = vec3(0.42, 0.14, 0.48);
+    vec3 cRoseDim  = vec3(0.52, 0.16, 0.36);
+
+    // Left side: 3 crystals (large, medium, small)
+    col += discoBall(uv, aspect, vec2(0.08, 0.78), 0.056, 1.3, cObsidian, cAmethyst);
+    col += discoBall(uv, aspect, vec2(0.18, 0.72), 0.030, 4.7, cDarkPlum, cRoseDim);
+    col += discoBall(uv, aspect, vec2(0.14, 0.57), 0.020, 8.2, cObsidian, cRoseDim);
+
+    // Right side: 2 crystals (large, small)
+    col += discoBall(uv, aspect, vec2(0.91, 0.69), 0.048, 2.9, cObsidian, cRoseDim);
+    col += discoBall(uv, aspect, vec2(0.83, 0.55), 0.024, 6.4, cDarkPlum, cAmethyst);
   }
 
   /* ================= LIGHT SCATTER ================= */
@@ -527,6 +792,7 @@ export default function Page() {
           display: "block",
         }}
       />
+      <Navbar />
       <Image
         src={textImg}
         alt="EXCEL"
