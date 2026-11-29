@@ -7,9 +7,9 @@ import { useEffect, useRef } from "react";
 /* ------------------------------------------------------------------ */
 const CONFIG = {
   /** Where the floor meets the black sky (0 = bottom of screen, 1 = top). */
-  horizon: 0.2,
+  horizon: 0.38,
   /** Camera height above the floor. Lower = flatter ellipses. */
-  cameraHeight: 0.064,
+  cameraHeight: 0.11,
   /** Overall brightness of the floor. */
   exposure: 1.15,
   /** Animation speed multiplier (0 = frozen). */
