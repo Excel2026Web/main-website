@@ -12,7 +12,7 @@ const CONFIG = {
   maxDpr: 1.75,
   leafTop: 0.12,
   leafBottom: 0.36,
-  leafWidth: 0.58,
+  leafWidth: 0.46,
   leafSeed: 4.0,
 };
 
@@ -28,6 +28,7 @@ precision highp float;
 
 uniform vec2  uRes;
 uniform float uTime;
+uniform float uMotion;
 uniform float uDpr;
 uniform float uHorizon;
 uniform float uCamH;
@@ -107,28 +108,36 @@ vec3 gHalo = vec3(0.0);
 vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float arch,
            float sd, vec3 colInner, vec3 colOuter, vec3 colRim, float lightBoost) {
   sd += uLeafSeed;
+  float ph = uMotion * 0.65 + sd * 0.7;
+  // Gentle in-place floating / breathing without changing leaf position
+  float dynTilt = tilt + 0.028 * sin(ph);
+  float dynArch = arch + 0.018 * cos(ph * 0.85);
+
   vec2 dP = P - center;
-  float ca = cos(tilt), sa = sin(tilt);
+  float ca = cos(dynTilt), sa = sin(dynTilt);
   float u =  ca * dP.x + sa * dP.y;
   float v = -sa * dP.x + ca * dP.y;
 
   float xn = u / halfSpan;
   if (abs(xn) > 1.25) return vec4(0.0);
 
-  // Asymmetric organic warp so each leaf has its own natural twist
-  float warpY = (fbm(vec2(xn * 1.8, 1.3) + sd) - 0.5) * thick * 0.65;
+  // Asymmetric organic warp + gentle in-place floating undulation
+  float floatWave = sin(xn * 2.4 + ph * 1.15) * thick * 0.14
+                  + sin(xn * 4.5 - ph * 0.80) * thick * 0.05;
+  float warpY = (fbm(vec2(xn * 1.8, 1.3) + sd + vec2(uMotion * 0.05, 0.0)) - 0.5) * thick * 0.65 + floatWave;
   float x2 = xn * xn;
-  float vc = v - arch * x2 - warpY;
+  float vc = v - dynArch * x2 - warpY;
   float s = vc / thick;
   if (abs(s) > 1.9) return vec4(0.0);
 
   // Leaf silhouette: broader on one half, tapered tips
   float profile = pow(max(0.0, 1.0 - x2), 0.58) * (0.78 + 0.28 * xn);
 
-  // Crinkled, organic ruffled leaf margin (like dark translucent silk/petals)
+  // Crinkled, organic ruffled leaf margin with gentle silk ripple
   float sideSign = vc >= 0.0 ? 1.0 : -1.0;
-  float ruffle = (fbm(vec2(xn * 3.4 + sideSign * 1.7, s * 1.3) + sd) - 0.5) * 0.48
-               + (fbm(vec2(xn * 8.5 + sideSign * 0.9, s * 2.4) + sd * 1.7) - 0.5) * 0.20;
+  vec2 flow = vec2(uMotion * 0.08, uMotion * 0.05);
+  float ruffle = (fbm(vec2(xn * 3.4 + sideSign * 1.7, s * 1.3) + sd + flow) - 0.5) * 0.48
+               + (fbm(vec2(xn * 8.5 + sideSign * 0.9, s * 2.4) + sd * 1.7 - flow * 0.7) - 0.5) * 0.20;
   ruffle *= smoothstep(1.02, 0.20, abs(xn));
 
   float d = abs(s) - profile * (1.0 + ruffle);
@@ -143,13 +152,13 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
 
   // Fine radial leaf veins & silk striations
   float veinCoord = atan(u, vc + thick * 2.0);
-  float warp = fbm(vec2(xn * 3.2, s * 2.4) + sd) * 3.0;
+  float warp = fbm(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.0;
   float veinMain = pow(0.5 + 0.5 * sin(veinCoord * 34.0 + warp), 3.0);
   float veinFine = pow(0.5 + 0.5 * sin(veinCoord * 84.0 + warp * 1.4), 4.0);
   float veins = veinMain * 0.65 + veinFine * 0.35;
 
   // Soft fabric folds
-  float fold = fbm(vec2(xn * 3.0, s * 3.2) + sd * 2.3);
+  float fold = fbm(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
   float foldRidge = smoothstep(0.38, 0.80, fold);
 
   // Crisp luminous rim + inner edge translucency
@@ -165,12 +174,22 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float coreGlow = exp(-coreDist2 * 9.0) * lightBoost;
   float midGlow  = exp(-coreDist2 * 3.2) * 0.35 * lightBoost;
 
+  // Multi-color iridescent blend inside each individual leaf (indigo, plum, crimson, magenta, jade)
+  float cSwirl1 = smoothstep(0.28, 0.72, fbm(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
+  float cSwirl2 = smoothstep(0.32, 0.76, fbm(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
+  vec3 cJade    = vec3(0.04, 0.38, 0.48);
+  vec3 cCrimson = vec3(0.68, 0.04, 0.30);
+  vec3 cIndigo  = vec3(0.08, 0.16, 0.62);
+
   vec3 baseHue = mix(colInner, colOuter, smoothstep(0.05, 0.90, abs(xn)));
-  baseHue = mix(baseHue, colRim, veins * 0.32 + subRim * 0.24);
+  baseHue = mix(baseHue, mix(cCrimson, cIndigo, cSwirl2), cSwirl1 * 0.65);
+  baseHue = mix(baseHue, cJade, smoothstep(0.45, 0.85, fold) * 0.48);
+  vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
+  baseHue = mix(baseHue, rimHue, veins * 0.34 + subRim * 0.24);
 
   vec3 col = baseHue * (sheer * 0.60 + midGlow * 0.40);
-  col += mix(baseHue, colRim, 0.55) * veins * (0.16 + 0.34 * subRim + coreGlow * 0.42);
-  col += colRim * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.52);
+  col += mix(baseHue, rimHue, 0.55) * veins * (0.16 + 0.34 * subRim + coreGlow * 0.42);
+  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.52);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
   col += heartTint * coreGlow * (0.22 + 0.38 * rim + 0.18 * veins);
@@ -271,13 +290,13 @@ void main() {
 
   /* ================= LEAF ================= */
   {
-    float widthFrac = mix(0.94, uLeafWidth, smoothstep(0.7, 1.6, aspect));
+    float widthFrac = mix(0.68, uLeafWidth, smoothstep(0.7, 1.4, aspect));
     float LW = widthFrac * aspect * 0.5;
     float LH = (uLeafBottom - uLeafTop) * 0.5;
     float lcy = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
-    // Normalize P relative to crown scale so petals keep proper botanical proportions
+    // Normalize P relative to crown scale so leaves stay within the EXCEL heading width
     vec2 P = vec2((uv.x - 0.5) * aspect, uv.y - lcy);
-    float S = max(LW * 1.15, 0.25);
+    float S = max(LW * 0.96, 0.20);
 
     if (abs(P.y) < LH * 2.6 && abs(P.x) < LW * 1.6) {
       vec2 Pn = P / S;
@@ -435,9 +454,10 @@ export default function Page() {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     gl.useProgram(prog);
-    const uRes  = gl.getUniformLocation(prog, "uRes");
-    const uTime = gl.getUniformLocation(prog, "uTime");
-    const uDpr  = gl.getUniformLocation(prog, "uDpr");
+    const uRes    = gl.getUniformLocation(prog, "uRes");
+    const uTime   = gl.getUniformLocation(prog, "uTime");
+    const uMotion = gl.getUniformLocation(prog, "uMotion");
+    const uDpr    = gl.getUniformLocation(prog, "uDpr");
     gl.uniform1f(gl.getUniformLocation(prog, "uHorizon"),    CONFIG.horizon);
     gl.uniform1f(gl.getUniformLocation(prog, "uCamH"),       CONFIG.cameraHeight);
     gl.uniform1f(gl.getUniformLocation(prog, "uExposure"),   CONFIG.exposure);
@@ -447,9 +467,12 @@ export default function Page() {
     gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"),   CONFIG.leafSeed);
 
     let dpr = 1;
-    const draw = () => {
+    let rafId = 0;
+    const start = performance.now();
+    const draw = (now = performance.now()) => {
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, CONFIG.seed);
+      gl.uniform1f(uMotion, (now - start) * 0.001);
       gl.uniform1f(uDpr, dpr);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
@@ -465,10 +488,16 @@ export default function Page() {
       draw();
     };
     resize();
+    const loop = (now: number) => {
+      draw(now);
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
     return () => {
+      cancelAnimationFrame(rafId);
       ro.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteVertexArray(vao);
