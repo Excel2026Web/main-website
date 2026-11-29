@@ -196,14 +196,8 @@ void main() {
     vec3 base = vec3(0.03, 0.009, 0.045) * (0.45 + 1.0 * marble);
     base += vec3(0.05, 0.015, 0.06) * exp(-r * 1.6);
 
-    // faint, broken guide rings (NOT portals: thin, tinted, partially missing)
-    float a = atan(p.y, p.x);
-    float brk1 = smoothstep(0.25, 0.75, noise(vec2(a * 2.5, 1.0) + t));
-    float brk2 = smoothstep(0.2, 0.8, noise(vec2(a * 3.5, 7.0) - t));
-    float rings = 0.0;
-    rings += ring(r, 0.135, 0.004) * 0.85;
-    rings += ring(r, 0.60,  0.004) * 0.22 * brk2;
-    rings += ring(r, 0.93,  0.005) * 0.14 * brk1;
+    // guide ring at the center hotspot
+    float rings = ring(r, 0.135, 0.004) * 0.85;
     vec3 ringCol = mix(hue, vec3(1.0, 0.85, 0.95), 0.35);
 
     // the bright pool of light at the centre
