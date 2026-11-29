@@ -222,13 +222,7 @@ void main() {
 
     col += floorCol;
 
-    /* glossy vertical reflection of the light below the pool */
-    float sx = (uv.x - 0.5) * ax;
-    float downK = clamp((poolY - uv.y) / max(poolY, 1e-3), 0.0, 1.0);
-    float streakX = exp(-pow(sx / 0.025, 2.0)) * 0.45 + exp(-pow(sx / 0.11, 2.0)) * 0.12;
-    float streakN = 0.55 + 0.45 * noise(vec2(sx * 110.0, 0.5));
-    float streak = streakX * streakN * smoothstep(0.0, 0.015, poolY - uv.y) * (1.0 - 0.75 * downK);
-    col += vec3(0.95, 0.55, 0.9) * streak;
+
 
 
   }
