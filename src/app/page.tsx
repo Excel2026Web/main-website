@@ -37,6 +37,8 @@ uniform float uLeafTop;
 uniform float uLeafBottom;
 uniform float uLeafWidth;
 uniform float uLeafSeed;
+uniform sampler2D uTextTex;
+uniform float uHasText;
 
 out vec4 outColor;
 
@@ -426,6 +428,29 @@ void main() {
     floorCol += ringCol * rings;
     floorCol += poolCol * pool;
 
+    // Soft glossy pink-purple light spill from the center beam across the foreground shadow zone
+    float spillDist = p.x * p.x * 3.2 + pow(max(-p.y - 0.04, 0.0), 2.0) * 9.5;
+    float floorSpill = exp(-spillDist) * smoothstep(0.02, -0.08, p.y);
+    floorCol += mix(vec3(0.42, 0.12, 0.38), vec3(0.75, 0.28, 0.58), exp(-r * 3.0)) * floorSpill * 0.55;
+
+    // Perspective-projected EXCEL shadow / reflection on the foreground floor
+    if (uHasText > 0.5 && p.y < -0.04 && p.y > -0.48) {
+      float ty = (-p.y - 0.05) / 0.34;
+      float tx = p.x / (0.80 + (-p.y) * 0.40) + 0.5;
+      if (tx > 0.01 && tx < 0.99 && ty > 0.01 && ty < 0.99) {
+        vec2 tuv = vec2(tx, ty);
+        float a0 = texture(uTextTex, tuv).a;
+        float a1 = texture(uTextTex, tuv + vec2( 0.0025,  0.0035)).a;
+        float a2 = texture(uTextTex, tuv + vec2(-0.0025,  0.0035)).a;
+        float a3 = texture(uTextTex, tuv + vec2( 0.0025, -0.0035)).a;
+        float a4 = texture(uTextTex, tuv + vec2(-0.0025, -0.0035)).a;
+        float textAlpha = a0 * 0.52 + (a1 + a2 + a3 + a4) * 0.12;
+        float shFade = smoothstep(0.0, 0.08, ty) * (1.0 - smoothstep(0.84, 1.0, ty));
+        float shadow = clamp(textAlpha * 1.35, 0.0, 1.0) * shFade;
+        floorCol *= (1.0 - 0.90 * shadow);
+      }
+    }
+
     float horizonFade = smoothstep(0.0, 0.035, below);
     float distFade    = exp(-max(z - 1.05, 0.0) * 1.3);
     float nearFade    = mix(0.5, 1.0, smoothstep(0.3, 0.8, z));
@@ -742,6 +767,32 @@ export default function Page() {
     gl.uniform1f(gl.getUniformLocation(prog, "uLeafWidth"),  CONFIG.leafWidth);
     gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"),   CONFIG.leafSeed);
 
+    const uHasText = gl.getUniformLocation(prog, "uHasText");
+    gl.uniform1i(gl.getUniformLocation(prog, "uTextTex"), 0);
+    gl.uniform1f(uHasText, 0.0);
+
+    const textTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, textTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+
+    let alive = true;
+    const img = new window.Image();
+    const uploadTextTex = () => {
+      if (!alive) return;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.uniform1f(uHasText, 1.0);
+    };
+    img.onload = uploadTextTex;
+    img.src = textImg.src;
+    if (img.complete && img.naturalWidth > 0) uploadTextTex();
+
     let dpr = 1;
     let rafId = 0;
     const start = performance.now();
@@ -773,8 +824,10 @@ export default function Page() {
     ro.observe(canvas);
 
     return () => {
+      alive = false;
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      gl.deleteTexture(textTex);
       gl.deleteBuffer(buf);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(prog);
