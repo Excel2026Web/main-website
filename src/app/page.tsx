@@ -166,12 +166,14 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
 
   if (mask <= 0.001) return vec4(0.0);
 
-  // Fine radial leaf veins & silk striations
+  // Fibrous botanical petal tissue: sharp branching veins + dense micro-fibers + velvet cell grain
   float veinCoord = atan(u, vc + thick * 2.0);
-  float warp = fbm3(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.0;
-  float veinMain = pow(0.5 + 0.5 * sin(veinCoord * 34.0 + warp), 3.0);
-  float veinFine = pow(0.5 + 0.5 * sin(veinCoord * 84.0 + warp * 1.4), 4.0);
-  float veins = veinMain * 0.65 + veinFine * 0.35;
+  float warp = fbm3(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.2;
+  float veinMain = pow(1.0 - abs(sin(veinCoord * 26.0 + warp)), 5.0);
+  float fiberNoise = noise(vec2(veinCoord * 22.0, tc * 26.0) + sd * 1.4);
+  float microFibers = pow(0.5 + 0.5 * sin(veinCoord * 125.0 + warp * 2.1), 2.2) * (0.35 + 0.65 * fiberNoise);
+  float cellGrain = noise(vec2(veinCoord * 60.0, tc * 75.0) + sd * 3.1);
+  float veins = veinMain * 0.45 + microFibers * 0.45 + cellGrain * 0.14;
 
   // Soft fabric folds
   float fold = fbm3(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
@@ -181,9 +183,10 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Richer, more color-filled interior while preserving translucent veining
+  // Richer, fibrous petal body (darker crevices between raised fibers)
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float sheer = mix(0.22, 0.48, pow(distFromCenter, 1.15)) + veins * 0.24 + foldRidge * 0.18;
+  float sheer = (mix(0.20, 0.46, pow(distFromCenter, 1.15)) + foldRidge * 0.16) * (0.72 + 0.48 * microFibers)
+              + veins * 0.28;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
