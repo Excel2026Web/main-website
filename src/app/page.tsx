@@ -141,23 +141,24 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float s = vc / thick;
   if (abs(s) > 1.9) return vec4(0.0);
 
-  // True botanical petal silhouette: smooth, sculpted, cupped petal (not a blobby cloud)
+  // True botanical petal silhouette: full curved blade with a clean basic tapered tip
   float tc = clamp(xn * 0.5 + 0.5, 0.0, 1.0);
-  // Smooth lotus/rose petal profile: graceful taper at both tips, fuller curve in the upper-mid blade
   float blade = sin(tc * 3.14159265);
-  float upperCurve = pow(blade, 0.55) * (0.86 + 0.24 * sin(tc * 3.14159265 * 2.0 + sd * 0.4));
-  float lowerCup   = pow(blade, 0.90) * 0.58;
+  float tipSharp = 0.24 * x2;
+  float upperCurve = pow(blade, 0.62 + tipSharp) * (0.90 + 0.20 * sin(tc * 3.14159265 * 2.0 + sd * 0.4));
+  float lowerCup   = pow(blade, 0.94 + tipSharp * 0.8) * 0.62;
   float profile = vc >= 0.0 ? upperCurve : lowerCup;
 
-  // Gentle, flowing silk wave along the petal rim (smooth, NOT bumpy cloud-noise)
+  // Gentle, soft petal-type edge curves (reduced sharpness)
   float sideSign = vc >= 0.0 ? 1.0 : -1.0;
   vec2 flow = vec2(uMotion * 0.06, uMotion * 0.04);
-  float wave = sin(xn * 4.5 + sd + uMotion * 0.4) * 0.07
-             + (fbm3(vec2(xn * 2.0 + sideSign * 0.8, s * 0.9) + sd + flow) - 0.5) * 0.14;
-  wave *= smoothstep(1.0, 0.15, abs(xn));
+  float wave = sin(xn * 6.5 + sd + uMotion * 0.4) * 0.065
+             + sin(xn * 13.0 + sd * 1.9 + sideSign * 0.8) * 0.022
+             + (fbm3(vec2(xn * 2.4 + sideSign * 0.9, s * 1.0) + sd + flow) - 0.5) * 0.14;
+  wave *= smoothstep(1.0, 0.14, abs(xn));
 
   float d = abs(s) - profile * (1.0 + wave);
-  float endMask = 1.0 - smoothstep(0.92, 1.02, abs(xn));
+  float endMask = 1.0 - smoothstep(0.93, 1.015, abs(xn));
 
   float aa = max(fwidth(d), 0.012);
   float mask = (1.0 - smoothstep(-aa, aa, d)) * endMask;
@@ -650,17 +651,17 @@ export default function Page() {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     gl.useProgram(prog);
-    const uRes    = gl.getUniformLocation(prog, "uRes");
-    const uTime   = gl.getUniformLocation(prog, "uTime");
+    const uRes = gl.getUniformLocation(prog, "uRes");
+    const uTime = gl.getUniformLocation(prog, "uTime");
     const uMotion = gl.getUniformLocation(prog, "uMotion");
-    const uDpr    = gl.getUniformLocation(prog, "uDpr");
-    gl.uniform1f(gl.getUniformLocation(prog, "uHorizon"),    CONFIG.horizon);
-    gl.uniform1f(gl.getUniformLocation(prog, "uCamH"),       CONFIG.cameraHeight);
-    gl.uniform1f(gl.getUniformLocation(prog, "uExposure"),   CONFIG.exposure);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafTop"),    CONFIG.leafTop);
+    const uDpr = gl.getUniformLocation(prog, "uDpr");
+    gl.uniform1f(gl.getUniformLocation(prog, "uHorizon"), CONFIG.horizon);
+    gl.uniform1f(gl.getUniformLocation(prog, "uCamH"), CONFIG.cameraHeight);
+    gl.uniform1f(gl.getUniformLocation(prog, "uExposure"), CONFIG.exposure);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafTop"), CONFIG.leafTop);
     gl.uniform1f(gl.getUniformLocation(prog, "uLeafBottom"), CONFIG.leafBottom);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafWidth"),  CONFIG.leafWidth);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"),   CONFIG.leafSeed);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafWidth"), CONFIG.leafWidth);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"), CONFIG.leafSeed);
 
     const uHasText = gl.getUniformLocation(prog, "uHasText");
     gl.uniform1i(gl.getUniformLocation(prog, "uTextTex"), 0);
