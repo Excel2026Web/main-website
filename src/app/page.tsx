@@ -421,7 +421,7 @@ void main() {
 
   /* ================= LEAF ================= */
   {
-    float widthFrac = mix(0.76, uLeafWidth, smoothstep(0.6, 1.4, aspect));
+    float widthFrac = mix(0.86, uLeafWidth, smoothstep(0.6, 1.4, aspect));
     float LW = widthFrac * aspect * 0.5;
     float LH = (uLeafBottom - uLeafTop) * 0.5;
     float lcy = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
@@ -491,12 +491,13 @@ void main() {
 
   /* ================= HANGING STRANDS (from inside petals to E and L) ================= */
   {
-    // Exact width & height fraction of the EXCEL <Image> (clamp(260px, 48vw, 720px))
+    // Match responsive width of EXCEL <Image>: 84vw mobile, 68vw sm, 48vw md+ (min 280px, max 720px)
     float cssW = uRes.x / max(uDpr, 1.0);
-    float imgFrac = clamp(0.48 * cssW, 260.0, 720.0) / max(cssW, 1.0);
+    float vwRatio = cssW < 640.0 ? 0.84 : (cssW < 768.0 ? 0.68 : 0.48);
+    float imgFrac = clamp(vwRatio * cssW, 280.0, 720.0) / max(cssW, 1.0);
     float imgH = imgFrac * aspect * 0.34;
 
-    float widthFrac2 = mix(0.76, uLeafWidth, smoothstep(0.6, 1.4, aspect));
+    float widthFrac2 = mix(0.86, uLeafWidth, smoothstep(0.6, 1.4, aspect));
     float S2 = max(widthFrac2 * aspect * 0.5 * 1.12, 0.16);
     float lcy2 = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
 
@@ -753,12 +754,12 @@ export default function Page() {
         src={textImg}
         alt="EXCEL"
         priority
+        className="w-[84vw] sm:w-[68vw] md:w-[48vw] max-w-[720px] min-w-[280px]"
         style={{
           position: "absolute",
           top: "50%",
           left: "50%",
           transform: "translate(-50%, -50%)",
-          width: "clamp(260px, 48vw, 720px)",
           height: "auto",
           userSelect: "none",
           pointerEvents: "none",
