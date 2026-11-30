@@ -429,8 +429,10 @@ void main() {
     vec2 P = vec2((uv.x - 0.5) * aspect, uv.y - lcy);
     float S = max(LW * 1.12, 0.16);
 
-    if (abs(P.y) < LH * 3.8 && abs(P.x) < LW * 1.8) {
+    if (abs(P.y) < LH * 4.4 && abs(P.x) < LW * 1.8) {
       vec2 Pn = P / S;
+      // Global V/U bowl curve: center dips downward while outer sides sweep upward
+      Pn.y -= 0.24 * Pn.x * Pn.x - 0.08;
       vec3 lc = vec3(0.0);
       float lMask = 0.0;
       vec4 l;
