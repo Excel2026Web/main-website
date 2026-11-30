@@ -549,9 +549,6 @@ void main() {
       l = petal(Pn, vec2(-0.20,  0.09), -0.26, 0.38, 0.19,  0.12, 11.0, dCrimson, dPlum, rRose * 0.85, 0.70);
       lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
-      l = petal(Pn, vec2( 0.02,  0.08),  0.04, 0.38, 0.18,  0.11, 19.0, dPlum, dIndigo, rIceBlue * 0.75, 0.85);
-      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
-
       l = petal(Pn, vec2( 0.32,  0.10),  0.46, 0.44, 0.19,  0.13, 27.0, dPlum, dIndigo, rIceBlue * 0.80, 0.70);
       lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
@@ -568,10 +565,7 @@ void main() {
       l = petal(Pn, vec2( 0.52, -0.03),  0.22, 0.36, 0.15,  0.08, 67.0, dPlum, dCrimson, rRose * 0.70, 0.40);
       lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
-      // --- FRONT CLUSTER: crisp cupped foreground petals ---
-      l = petal(Pn, vec2(-0.10, -0.01), -0.10, 0.30, 0.14,  0.10, 75.0, dMagenta, dCrimson, rRose, 0.95);
-      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
-
+      // --- FRONT CLUSTER: single crisp cupped foreground petal ---
       l = petal(Pn, vec2( 0.12, -0.03),  0.14, 0.32, 0.15,  0.11, 83.0, dCrimson, dPlum, rIceBlue * 0.95, 1.0);
       lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
