@@ -11,12 +11,13 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="fixed top-5 sm:top-7 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,1280px)] pointer-events-none">
+    <header className="fixed top-4 sm:top-7 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,1280px)] pointer-events-none">
+      {/* Desktop Navbar (unchanged) */}
       <nav
         aria-label="Primary"
-        className="relative flex items-center justify-between px-2 sm:px-4 h-16 sm:h-20"
+        className="hidden md:flex relative items-center justify-between px-2 sm:px-4 h-16 sm:h-20"
       >
-        {/* Left: Logo (untouched) */}
+        {/* Left: Logo */}
         <a
           href="#home"
           onClick={() => setActive("Home")}
@@ -26,13 +27,13 @@ export default function Navbar() {
             src={logoImg}
             alt="EXCEL Logo"
             priority
-            className="h-25 sm:h-20 w-auto object-contain select-none"
+            className="h-16 sm:h-20 w-auto object-contain select-none"
           />
         </a>
 
         {/* Center: Faceted Obsidian & Metallic Hairline Nav */}
         <div
-          className="pointer-events-auto hidden md:flex items-center px-7 py-2.5 backdrop-blur-md"
+          className="pointer-events-auto flex items-center px-7 py-2.5 backdrop-blur-md"
           style={{
             clipPath:
               "polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%)",
@@ -57,7 +58,6 @@ export default function Navbar() {
                     }`}
                   >
                     {item}
-                    {/* Sharp metallic rose-pink underline + center diamond glint for active item */}
                     {isActive && (
                       <span
                         aria-hidden
@@ -84,23 +84,48 @@ export default function Navbar() {
           </ul>
         </div>
 
-        {/* Right: Minimal balance spacer on desktop / sharp toggle on mobile */}
-        <div className="pointer-events-auto flex items-center justify-end w-11 sm:w-14">
-          <button
-            type="button"
-            aria-label="Toggle navigation menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((prev) => !prev)}
-            className="md:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5 border border-pink-200/20 bg-black/50 backdrop-blur-md cursor-pointer"
-            style={{
-              clipPath:
-                "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)",
-            }}
-          >
-            <span className="w-3.5 h-[1px] bg-pink-100/85" />
-            <span className="w-2.5 h-[1px] bg-pink-200/70" />
-          </button>
-        </div>
+        {/* Right spacer */}
+        <div className="w-14" />
+      </nav>
+
+      {/* Mobile: Unified Chamfered Obsidian Top Bar connecting Logo & Menu Toggle */}
+      <nav
+        aria-label="Mobile Primary"
+        className="pointer-events-auto md:hidden flex items-center justify-between px-5 py-2 backdrop-blur-md"
+        style={{
+          clipPath:
+            "polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%)",
+          background:
+            "linear-gradient(90deg, rgba(12, 4, 16, 0.82) 0%, rgba(28, 10, 34, 0.70) 50%, rgba(12, 4, 16, 0.82) 100%)",
+          boxShadow:
+            "inset 0 1px 0 rgba(245, 165, 205, 0.28), inset 0 -1px 0 rgba(160, 110, 220, 0.20), 0 10px 28px rgba(0, 0, 0, 0.65)",
+        }}
+      >
+        <a
+          href="#home"
+          onClick={() => setActive("Home")}
+          className="flex items-center shrink-0 focus:outline-none"
+        >
+          <Image
+            src={logoImg}
+            alt="EXCEL Logo"
+            priority
+            className="h-11 w-auto object-contain select-none drop-shadow-[0_0_10px_rgba(235,95,160,0.4)]"
+          />
+        </a>
+        <button
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((prev) => !prev)}
+          className="w-9 h-9 flex flex-col items-center justify-center gap-1.5 border border-pink-200/25 bg-black/55 cursor-pointer"
+          style={{
+            clipPath: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)",
+          }}
+        >
+          <span className="w-3.5 h-[1px] bg-pink-100/85" />
+          <span className="w-2.5 h-[1px] bg-pink-200/70" />
+        </button>
       </nav>
 
       {/* Mobile dropdown */}
