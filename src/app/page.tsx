@@ -166,29 +166,35 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
 
   if (mask <= 0.001) return vec4(0.0);
 
-  // Dense fibrous botanical petal tissue: sharp branching veins + dual-scale micro-fibers + velvet grain
-  float veinCoord = atan(u, vc + thick * 2.0);
-  float warp = fbm3(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.4;
-  float veinMain = pow(1.0 - abs(sin(veinCoord * 26.0 + warp)), 6.0);
-  float fiberNoise = noise(vec2(veinCoord * 24.0, tc * 30.0) + sd * 1.4);
-  float microFibers = pow(0.5 + 0.5 * sin(veinCoord * 135.0 + warp * 2.2), 3.4) * (0.30 + 0.70 * fiberNoise);
-  float ultraFibers = pow(0.5 + 0.5 * sin(veinCoord * 240.0 + warp * 3.0), 4.0) * noise(vec2(veinCoord * 42.0, tc * 55.0) + sd * 2.7);
-  float cellGrain = noise(vec2(veinCoord * 68.0, tc * 85.0) + sd * 3.1);
-  float veins = veinMain * 0.42 + microFibers * 0.52 + ultraFibers * 0.42 + cellGrain * 0.14;
+  // Curved 3D bubble-folds & marbled organic inside-leaf texture (no straight parallel lines)
+  vec2 q = vec2(xn * 2.6, s * 2.1) + sd + flow * 0.45;
+  vec2 w = vec2(fbm3(q), fbm3(q + vec2(4.7, 1.9)));
+  float h0 = fbm3(q + w * 1.9);
+  float hx = fbm3(q + vec2(0.06, 0.0) + w * 1.9);
+  float hy = fbm3(q + vec2(0.0, 0.06) + w * 1.9);
+  vec3 pNorm = normalize(vec3((h0 - hx) * 10.5, (h0 - hy) * 10.5, 1.0));
 
-  // Soft fabric folds
-  float fold = fbm3(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
-  float foldRidge = smoothstep(0.38, 0.80, fold);
+  // Soft curved bubble pockets & organic curved veins following the domain warp
+  float bubbleWave = pow(1.0 - abs(noise(q * 2.8 + w * 2.4) * 2.0 - 1.0), 1.6);
+  float veinCoord = atan(u, vc + thick * 2.0) + (w.x - 0.5) * 0.75;
+  float curvedVeins = pow(1.0 - abs(sin(veinCoord * 18.0 + w.y * 3.2)), 4.5) * (0.4 + 0.6 * h0);
+  float veins = curvedVeins * 0.55 + bubbleWave * 0.45;
+
+  // Normal-lit 3D curved folds (lit upper ridges + deep shadowed pockets)
+  vec3 pLight = normalize(vec3(-P.x * 0.9, 0.45, 0.65));
+  float foldDiff = max(dot(pNorm, pLight), 0.0);
+  float fold = h0;
+  float foldRidge = smoothstep(0.32, 0.80, h0 * 0.65 + bubbleWave * 0.40);
 
   // Crisp luminous rim + inner edge translucency
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Solid velvety petal body with dark crevices & raised fibrous strands
+  // Solid velvety petal body sculpted by the 3D curved fold normals
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float fiberShade = 0.45 + 0.65 * microFibers + 0.35 * ultraFibers;
-  float sheer = (mix(0.28, 0.62, pow(distFromCenter, 0.95)) + foldRidge * 0.20) * fiberShade
-              + veins * 0.28;
+  float bodyCurve = 0.35 + 0.85 * pow(foldDiff, 1.5) + 0.30 * bubbleWave;
+  float sheer = (mix(0.24, 0.56, pow(distFromCenter, 0.95)) + foldRidge * 0.22) * bodyCurve
+              + curvedVeins * 0.22;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
@@ -196,8 +202,8 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float midGlow  = exp(-coreDist2 * 3.2) * 0.30 * lightBoost;
 
   // Multi-color iridescent blend inside each individual petal (indigo, plum, crimson, magenta, jade)
-  float cSwirl1 = smoothstep(0.28, 0.72, fbm3(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
-  float cSwirl2 = smoothstep(0.32, 0.76, fbm3(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
+  float cSwirl1 = smoothstep(0.28, 0.72, h0);
+  float cSwirl2 = smoothstep(0.30, 0.75, w.y);
   vec3 cJade    = vec3(0.04, 0.38, 0.48);
   vec3 cCrimson = vec3(0.68, 0.04, 0.30);
   vec3 cIndigo  = vec3(0.08, 0.16, 0.62);
@@ -208,9 +214,9 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
   baseHue = mix(baseHue, rimHue, veins * 0.28 + subRim * 0.22);
 
-  vec3 col = baseHue * (sheer * 0.88 + midGlow * 0.38);
-  col += mix(baseHue, rimHue, 0.55) * veins * (0.22 + 0.35 * subRim + coreGlow * 0.38);
-  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.48);
+  vec3 col = baseHue * (sheer * 0.82 + midGlow * 0.38);
+  col += mix(baseHue, rimHue, 0.55) * (curvedVeins * 0.28 + bubbleWave * 0.24 * foldDiff) * (0.45 + subRim + coreGlow * 0.45);
+  col += rimHue * rim * (0.42 + 0.45 * foldRidge + coreGlow * 0.48);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
   col += heartTint * coreGlow * (0.18 + 0.35 * rim + 0.14 * veins);
