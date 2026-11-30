@@ -5,8 +5,8 @@ import textImg from "./assets/text.png";
 import Navbar from "./navbar";
 
 const CONFIG = {
-  horizon: 0.38,
-  cameraHeight: 0.11,
+  horizon: 0.28,
+  cameraHeight: 0.085,
   exposure: 1.15,
   seed: 12.0,
   maxDpr: 1.5,
