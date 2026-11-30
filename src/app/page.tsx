@@ -184,18 +184,18 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Richer, strongly fibrous petal body (high contrast between raised fibers & crevices)
+  // Solid velvety petal body with dark crevices & raised fibrous strands
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float sheer = (mix(0.16, 0.42, pow(distFromCenter, 1.15)) + foldRidge * 0.15)
-              * (0.50 + 0.78 * microFibers + 0.45 * ultraFibers)
-              + veins * 0.36;
+  float fiberShade = 0.45 + 0.65 * microFibers + 0.35 * ultraFibers;
+  float sheer = (mix(0.28, 0.62, pow(distFromCenter, 0.95)) + foldRidge * 0.20) * fiberShade
+              + veins * 0.28;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
   float coreGlow = exp(-coreDist2 * 9.0) * lightBoost;
-  float midGlow  = exp(-coreDist2 * 3.2) * 0.35 * lightBoost;
+  float midGlow  = exp(-coreDist2 * 3.2) * 0.30 * lightBoost;
 
-  // Multi-color iridescent blend inside each individual leaf (indigo, plum, crimson, magenta, jade)
+  // Multi-color iridescent blend inside each individual petal (indigo, plum, crimson, magenta, jade)
   float cSwirl1 = smoothstep(0.28, 0.72, fbm3(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
   float cSwirl2 = smoothstep(0.32, 0.76, fbm3(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
   vec3 cJade    = vec3(0.04, 0.38, 0.48);
@@ -206,16 +206,16 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   baseHue = mix(baseHue, mix(cCrimson, cIndigo, cSwirl2), cSwirl1 * 0.65);
   baseHue = mix(baseHue, cJade, smoothstep(0.45, 0.85, fold) * 0.48);
   vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
-  baseHue = mix(baseHue, rimHue, veins * 0.34 + subRim * 0.24);
+  baseHue = mix(baseHue, rimHue, veins * 0.28 + subRim * 0.22);
 
-  vec3 col = baseHue * (sheer * 0.85 + midGlow * 0.45);
-  col += mix(baseHue, rimHue, 0.58) * veins * (0.28 + 0.42 * subRim + coreGlow * 0.45);
-  col += rimHue * rim * (0.40 + 0.42 * foldRidge + coreGlow * 0.52);
+  vec3 col = baseHue * (sheer * 0.88 + midGlow * 0.38);
+  col += mix(baseHue, rimHue, 0.55) * veins * (0.22 + 0.35 * subRim + coreGlow * 0.38);
+  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.48);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
-  col += heartTint * coreGlow * (0.22 + 0.38 * rim + 0.18 * veins);
+  col += heartTint * coreGlow * (0.18 + 0.35 * rim + 0.14 * veins);
 
-  float alpha = mask * clamp(0.42 + 0.34 * veins + 0.42 * rim + 0.18 * coreGlow, 0.0, 0.95);
+  float alpha = mask * clamp(0.86 + 0.14 * rim, 0.0, 0.98);
   return vec4(col, alpha);
 }
 
@@ -528,6 +528,7 @@ void main() {
     if (abs(P.y) < LH * 3.8 && abs(P.x) < LW * 1.8) {
       vec2 Pn = P / S;
       vec3 lc = vec3(0.0);
+      float lMask = 0.0;
       vec4 l;
 
       // Deep jewel-toned palette (dark, saturated, non-pastel)
@@ -543,40 +544,40 @@ void main() {
 
       // --- BACK LAYER: sweeping, sculpted outer petals ---
       l = petal(Pn, vec2(-0.50,  0.10), -0.52, 0.42, 0.18,  0.14,  3.0, dPlum, dIndigo, dCobalt, 0.35);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2(-0.20,  0.09), -0.26, 0.38, 0.19,  0.12, 11.0, dCrimson, dPlum, rRose * 0.85, 0.70);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2( 0.02,  0.08),  0.04, 0.38, 0.18,  0.11, 19.0, dPlum, dIndigo, rIceBlue * 0.75, 0.85);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2( 0.32,  0.10),  0.46, 0.44, 0.19,  0.13, 27.0, dPlum, dIndigo, rIceBlue * 0.80, 0.70);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       // --- MID LAYER: flared side & central cupped petals ---
       l = petal(Pn, vec2(-0.52, -0.02), -0.22, 0.38, 0.15,  0.09, 43.0, dIndigo, dJade * 0.85, rJade * 0.70, 0.35);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2(-0.22,  0.02), -0.18, 0.36, 0.17,  0.12, 51.0, dCrimson, dMagenta, rRose, 0.85);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2( 0.22,  0.03),  0.28, 0.38, 0.17,  0.11, 59.0, dMagenta * 0.7, dPlum, rIceBlue, 0.90);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2( 0.52, -0.03),  0.22, 0.36, 0.15,  0.08, 67.0, dPlum, dCrimson, rRose * 0.70, 0.40);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       // --- FRONT CLUSTER: crisp cupped foreground petals ---
       l = petal(Pn, vec2(-0.10, -0.01), -0.10, 0.30, 0.14,  0.10, 75.0, dMagenta, dCrimson, rRose, 0.95);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       l = petal(Pn, vec2( 0.12, -0.03),  0.14, 0.32, 0.15,  0.11, 83.0, dCrimson, dPlum, rIceBlue * 0.95, 1.0);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       // --- LOWER CUPPED PETAL BASE: smooth lower petals (jade + magenta) ---
       l = petal(Pn, vec2( 0.00, -0.08),  0.02, 0.36, 0.12,  0.05, 99.0, dMagenta * 0.75, dJade * 0.8, rRose * 0.80, 0.70);
-      lc = lc * (1.0 - 0.34 * l.a) + l.rgb * l.a;
+      lc = lc * (1.0 - 0.88 * l.a) + l.rgb * l.a; lMask = max(lMask, l.a);
 
       // Downward reflection / backlit core spill onto the space below the leaves
       float downY = max(-Pn.y - 0.02, 0.0);
@@ -584,7 +585,7 @@ void main() {
       vec3 reflectCol = mix(dMagenta * 0.65, dJade * 0.9, smoothstep(0.1, 0.55, abs(Pn.x)));
       lc += reflectCol * downReflect * 0.42;
 
-      col += lc + gHalo;
+      col = col * (1.0 - lMask * 0.82) + lc + gHalo;
     }
   }
 
