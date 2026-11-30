@@ -490,15 +490,30 @@ void main() {
       float yPool = exp(-max(uv.y - poolY, 0.0) / 0.12) * 0.52;
       float yBase = 0.34 + yTop + yPool;
 
-      // Billowing domain-warped smoke at the bottom of the beam (around & above the floor hole)
+      // Static sculpted billowing smoke puffs at the bottom of the beam (around & above the floor hole)
       float dyPool = max(uv.y - poolY, 0.0);
-      float smokeEnv = exp(-dyPool / 0.14) * smoothstep(poolY - 0.01, poolY + 0.035, uv.y);
-      vec2 smokeCoord = vec2(bx * 13.0, dyPool * 7.0 + uMotion * 0.14);
-      vec2 sw = vec2(fbm(smokeCoord + 3.1), fbm(smokeCoord + vec2(6.4, 2.2)));
-      float smokeBillow = fbm(smokeCoord + sw * 1.7);
-      float smokeDetail = fbm(smokeCoord * 2.2 - sw * 1.2 + 9.5);
-      float smoke = smoothstep(0.36, 0.78, smokeBillow * 0.7 + smokeDetail * 0.35)
-                  * smokeEnv * exp(-bx * bx / 0.0055) * 0.75;
+      float smokeEnv = exp(-dyPool / 0.16) * smoothstep(poolY - 0.01, poolY + 0.03, uv.y);
+      vec2 smokeCoord = vec2(bx * 15.0, dyPool * 8.5);
+      vec2 sw = vec2(fbm3(smokeCoord + 3.1), fbm3(smokeCoord + vec2(6.4, 2.2)));
+      float smokeBillow = fbm(smokeCoord + sw * 1.85);
+      float smokeDetail = fbm3(smokeCoord * 2.5 - sw * 1.3 + 9.5);
+      float puff = smokeBillow * 0.68 + smokeDetail * 0.36;
+      float smoke = smoothstep(0.42, 0.70, puff) * smokeEnv * exp(-bx * bx / 0.0048) * 0.65;
+      float smokeRim = smoothstep(0.45, 0.58, puff) * (1.0 - smoothstep(0.58, 0.74, puff))
+                     * smokeEnv * exp(-bx * bx / 0.0042) * 0.42;
+
+      // Static smoke / dust particles right at the bottom of the beam
+      vec2 gp = vec2(bx * 52.0, dyPool * 38.0);
+      vec2 gid = floor(gp);
+      vec2 gf = fract(gp) - 0.5;
+      float h1 = hash12(gid);
+      float h2 = hash12(gid + 31.7);
+      vec2 pOff = (vec2(h1, h2) - 0.5) * 0.65;
+      float pDist = length(gf - pOff);
+      float pSize = mix(0.04, 0.11, fract(h1 * 13.7));
+      float pBright = step(0.62, h2) * smoothstep(pSize, pSize * 0.15, pDist);
+      float pEnv = exp(-dyPool / 0.22) * exp(-bx * bx / 0.009) * smoothstep(poolY, poolY + 0.025, uv.y);
+      float particles = pBright * pEnv * 0.65;
 
       // Theme-matched colors: pale rose-white core -> magenta mid -> deep violet outer rays
       vec3 rayCore  = vec3(1.00, 0.88, 0.96);
@@ -508,10 +523,10 @@ void main() {
       vec3 rayCol = mix(rayMid, rayOuter, edgeMix);
       rayCol = mix(rayCol, rayCore, spine * 0.85);
 
-      vec3 smokeCol = mix(vec3(0.55, 0.18, 0.65), vec3(0.98, 0.68, 0.88), smokeBillow * spine + 0.25);
+      vec3 smokeCol = mix(vec3(0.48, 0.15, 0.62), vec3(1.00, 0.76, 0.92), smokeBillow * 0.85 + spine * 0.35);
 
       float beamStrength = (spine * 0.44 + (curtain * rays * 0.82 + atmo)) * yBase * outerFade;
-      col += (rayCol * beamStrength + smokeCol * smoke) * vMask * 0.78;
+      col += (rayCol * beamStrength + smokeCol * (smoke + smokeRim) + rayCore * particles) * vMask * 0.82;
     }
   }
 
