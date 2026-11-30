@@ -141,23 +141,24 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float s = vc / thick;
   if (abs(s) > 1.9) return vec4(0.0);
 
-  // True botanical petal silhouette: smooth, sculpted, cupped petal (not a blobby cloud)
+  // True botanical petal silhouette: full curved blade with a clean basic tapered tip
   float tc = clamp(xn * 0.5 + 0.5, 0.0, 1.0);
-  // Smooth lotus/rose petal profile: graceful taper at both tips, fuller curve in the upper-mid blade
   float blade = sin(tc * 3.14159265);
-  float upperCurve = pow(blade, 0.55) * (0.86 + 0.24 * sin(tc * 3.14159265 * 2.0 + sd * 0.4));
-  float lowerCup   = pow(blade, 0.90) * 0.58;
+  float tipSharp = 0.24 * x2;
+  float upperCurve = pow(blade, 0.62 + tipSharp) * (0.90 + 0.20 * sin(tc * 3.14159265 * 2.0 + sd * 0.4));
+  float lowerCup   = pow(blade, 0.94 + tipSharp * 0.8) * 0.62;
   float profile = vc >= 0.0 ? upperCurve : lowerCup;
 
-  // Gentle, flowing silk wave along the petal rim (smooth, NOT bumpy cloud-noise)
+  // Gentle, soft petal-type edge curves (reduced sharpness)
   float sideSign = vc >= 0.0 ? 1.0 : -1.0;
   vec2 flow = vec2(uMotion * 0.06, uMotion * 0.04);
-  float wave = sin(xn * 4.5 + sd + uMotion * 0.4) * 0.07
-             + (fbm3(vec2(xn * 2.0 + sideSign * 0.8, s * 0.9) + sd + flow) - 0.5) * 0.14;
-  wave *= smoothstep(1.0, 0.15, abs(xn));
+  float wave = sin(xn * 6.5 + sd + uMotion * 0.4) * 0.065
+             + sin(xn * 13.0 + sd * 1.9 + sideSign * 0.8) * 0.022
+             + (fbm3(vec2(xn * 2.4 + sideSign * 0.9, s * 1.0) + sd + flow) - 0.5) * 0.14;
+  wave *= smoothstep(1.0, 0.14, abs(xn));
 
   float d = abs(s) - profile * (1.0 + wave);
-  float endMask = 1.0 - smoothstep(0.92, 1.02, abs(xn));
+  float endMask = 1.0 - smoothstep(0.93, 1.015, abs(xn));
 
   float aa = max(fwidth(d), 0.012);
   float mask = (1.0 - smoothstep(-aa, aa, d)) * endMask;
@@ -166,29 +167,35 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
 
   if (mask <= 0.001) return vec4(0.0);
 
-  // Dense fibrous botanical petal tissue: sharp branching veins + dual-scale micro-fibers + velvet grain
-  float veinCoord = atan(u, vc + thick * 2.0);
-  float warp = fbm3(vec2(xn * 3.2, s * 2.4) + sd + flow * 0.5) * 3.4;
-  float veinMain = pow(1.0 - abs(sin(veinCoord * 26.0 + warp)), 6.0);
-  float fiberNoise = noise(vec2(veinCoord * 24.0, tc * 30.0) + sd * 1.4);
-  float microFibers = pow(0.5 + 0.5 * sin(veinCoord * 135.0 + warp * 2.2), 3.4) * (0.30 + 0.70 * fiberNoise);
-  float ultraFibers = pow(0.5 + 0.5 * sin(veinCoord * 240.0 + warp * 3.0), 4.0) * noise(vec2(veinCoord * 42.0, tc * 55.0) + sd * 2.7);
-  float cellGrain = noise(vec2(veinCoord * 68.0, tc * 85.0) + sd * 3.1);
-  float veins = veinMain * 0.42 + microFibers * 0.52 + ultraFibers * 0.42 + cellGrain * 0.14;
+  // Curved 3D bubble-folds & marbled organic inside-leaf texture (no straight parallel lines)
+  vec2 q = vec2(xn * 2.6, s * 2.1) + sd + flow * 0.45;
+  vec2 w = vec2(fbm3(q), fbm3(q + vec2(4.7, 1.9)));
+  float h0 = fbm3(q + w * 1.9);
+  float hx = fbm3(q + vec2(0.06, 0.0) + w * 1.9);
+  float hy = fbm3(q + vec2(0.0, 0.06) + w * 1.9);
+  vec3 pNorm = normalize(vec3((h0 - hx) * 10.5, (h0 - hy) * 10.5, 1.0));
 
-  // Soft fabric folds
-  float fold = fbm3(vec2(xn * 3.0, s * 3.2) + sd * 2.3 + flow * 0.6);
-  float foldRidge = smoothstep(0.38, 0.80, fold);
+  // Soft curved bubble pockets & organic curved veins following the domain warp
+  float bubbleWave = pow(1.0 - abs(noise(q * 2.8 + w * 2.4) * 2.0 - 1.0), 1.6);
+  float veinCoord = atan(u, vc + thick * 2.0) + (w.x - 0.5) * 0.75;
+  float curvedVeins = pow(1.0 - abs(sin(veinCoord * 18.0 + w.y * 3.2)), 4.5) * (0.4 + 0.6 * h0);
+  float veins = curvedVeins * 0.55 + bubbleWave * 0.45;
+
+  // Normal-lit 3D curved folds (lit upper ridges + deep shadowed pockets)
+  vec3 pLight = normalize(vec3(-P.x * 0.9, 0.45, 0.65));
+  float foldDiff = max(dot(pNorm, pLight), 0.0);
+  float fold = h0;
+  float foldRidge = smoothstep(0.32, 0.80, h0 * 0.65 + bubbleWave * 0.40);
 
   // Crisp luminous rim + inner edge translucency
   float rim = smoothstep(-0.20, -0.004, d) * endMask;
   float subRim = smoothstep(-0.50, -0.02, d) * endMask;
 
-  // Solid velvety petal body with dark crevices & raised fibrous strands
+  // Solid velvety petal body sculpted by the 3D curved fold normals
   float distFromCenter = clamp(abs(s) / max(profile, 0.05), 0.0, 1.0);
-  float fiberShade = 0.45 + 0.65 * microFibers + 0.35 * ultraFibers;
-  float sheer = (mix(0.28, 0.62, pow(distFromCenter, 0.95)) + foldRidge * 0.20) * fiberShade
-              + veins * 0.28;
+  float bodyCurve = 0.35 + 0.85 * pow(foldDiff, 1.5) + 0.30 * bubbleWave;
+  float sheer = (mix(0.24, 0.56, pow(distFromCenter, 0.95)) + foldRidge * 0.22) * bodyCurve
+              + curvedVeins * 0.22;
 
   // Subsurface backlighting from the central vertical beam/core
   float coreDist2 = dot(vec2(P.x * 1.15, P.y * 1.7), vec2(P.x * 1.15, P.y * 1.7));
@@ -196,8 +203,8 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   float midGlow  = exp(-coreDist2 * 3.2) * 0.30 * lightBoost;
 
   // Multi-color iridescent blend inside each individual petal (indigo, plum, crimson, magenta, jade)
-  float cSwirl1 = smoothstep(0.28, 0.72, fbm3(vec2(xn * 2.4, s * 2.0) + sd * 1.3 + flow * 0.4));
-  float cSwirl2 = smoothstep(0.32, 0.76, fbm3(vec2(xn * 3.1 + 4.2, s * 2.6) + sd * 2.1 - flow * 0.3));
+  float cSwirl1 = smoothstep(0.28, 0.72, h0);
+  float cSwirl2 = smoothstep(0.30, 0.75, w.y);
   vec3 cJade    = vec3(0.04, 0.38, 0.48);
   vec3 cCrimson = vec3(0.68, 0.04, 0.30);
   vec3 cIndigo  = vec3(0.08, 0.16, 0.62);
@@ -208,9 +215,9 @@ vec4 petal(vec2 P, vec2 center, float tilt, float halfSpan, float thick, float a
   vec3 rimHue = mix(colRim, mix(cJade * 1.4, cCrimson * 1.3, cSwirl1), 0.38);
   baseHue = mix(baseHue, rimHue, veins * 0.28 + subRim * 0.22);
 
-  vec3 col = baseHue * (sheer * 0.88 + midGlow * 0.38);
-  col += mix(baseHue, rimHue, 0.55) * veins * (0.22 + 0.35 * subRim + coreGlow * 0.38);
-  col += rimHue * rim * (0.38 + 0.42 * foldRidge + coreGlow * 0.48);
+  vec3 col = baseHue * (sheer * 0.82 + midGlow * 0.38);
+  col += mix(baseHue, rimHue, 0.55) * (curvedVeins * 0.28 + bubbleWave * 0.24 * foldDiff) * (0.45 + subRim + coreGlow * 0.45);
+  col += rimHue * rim * (0.42 + 0.45 * foldRidge + coreGlow * 0.48);
 
   vec3 heartTint = mix(vec3(0.95, 0.42, 0.70), vec3(0.60, 0.84, 1.0), smoothstep(-0.15, 0.35, P.x));
   col += heartTint * coreGlow * (0.18 + 0.35 * rim + 0.14 * veins);
@@ -415,7 +422,7 @@ void main() {
 
   /* ================= LEAF ================= */
   {
-    float widthFrac = mix(0.76, uLeafWidth, smoothstep(0.6, 1.4, aspect));
+    float widthFrac = mix(0.86, uLeafWidth, smoothstep(0.6, 1.4, aspect));
     float LW = widthFrac * aspect * 0.5;
     float LH = (uLeafBottom - uLeafTop) * 0.5;
     float lcy = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
@@ -423,8 +430,10 @@ void main() {
     vec2 P = vec2((uv.x - 0.5) * aspect, uv.y - lcy);
     float S = max(LW * 1.12, 0.16);
 
-    if (abs(P.y) < LH * 3.8 && abs(P.x) < LW * 1.8) {
+    if (abs(P.y) < LH * 4.4 && abs(P.x) < LW * 1.8) {
       vec2 Pn = P / S;
+      // Global V/U bowl curve: center dips downward while outer sides sweep upward
+      Pn.y -= 0.24 * Pn.x * Pn.x - 0.08;
       vec3 lc = vec3(0.0);
       float lMask = 0.0;
       vec4 l;
@@ -483,12 +492,13 @@ void main() {
 
   /* ================= HANGING STRANDS (from inside petals to E and L) ================= */
   {
-    // Exact width & height fraction of the EXCEL <Image> (clamp(260px, 48vw, 720px))
+    // Match responsive width of EXCEL <Image>: 84vw mobile, 68vw sm, 48vw md+ (min 280px, max 720px)
     float cssW = uRes.x / max(uDpr, 1.0);
-    float imgFrac = clamp(0.48 * cssW, 260.0, 720.0) / max(cssW, 1.0);
+    float vwRatio = cssW < 640.0 ? 0.84 : (cssW < 768.0 ? 0.68 : 0.48);
+    float imgFrac = clamp(vwRatio * cssW, 280.0, 720.0) / max(cssW, 1.0);
     float imgH = imgFrac * aspect * 0.34;
 
-    float widthFrac2 = mix(0.76, uLeafWidth, smoothstep(0.6, 1.4, aspect));
+    float widthFrac2 = mix(0.86, uLeafWidth, smoothstep(0.6, 1.4, aspect));
     float S2 = max(widthFrac2 * aspect * 0.5 * 1.12, 0.16);
     float lcy2 = 1.0 - (uLeafTop + uLeafBottom) * 0.5;
 
@@ -641,17 +651,17 @@ export default function Page() {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     gl.useProgram(prog);
-    const uRes    = gl.getUniformLocation(prog, "uRes");
-    const uTime   = gl.getUniformLocation(prog, "uTime");
+    const uRes = gl.getUniformLocation(prog, "uRes");
+    const uTime = gl.getUniformLocation(prog, "uTime");
     const uMotion = gl.getUniformLocation(prog, "uMotion");
-    const uDpr    = gl.getUniformLocation(prog, "uDpr");
-    gl.uniform1f(gl.getUniformLocation(prog, "uHorizon"),    CONFIG.horizon);
-    gl.uniform1f(gl.getUniformLocation(prog, "uCamH"),       CONFIG.cameraHeight);
-    gl.uniform1f(gl.getUniformLocation(prog, "uExposure"),   CONFIG.exposure);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafTop"),    CONFIG.leafTop);
+    const uDpr = gl.getUniformLocation(prog, "uDpr");
+    gl.uniform1f(gl.getUniformLocation(prog, "uHorizon"), CONFIG.horizon);
+    gl.uniform1f(gl.getUniformLocation(prog, "uCamH"), CONFIG.cameraHeight);
+    gl.uniform1f(gl.getUniformLocation(prog, "uExposure"), CONFIG.exposure);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafTop"), CONFIG.leafTop);
     gl.uniform1f(gl.getUniformLocation(prog, "uLeafBottom"), CONFIG.leafBottom);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafWidth"),  CONFIG.leafWidth);
-    gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"),   CONFIG.leafSeed);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafWidth"), CONFIG.leafWidth);
+    gl.uniform1f(gl.getUniformLocation(prog, "uLeafSeed"), CONFIG.leafSeed);
 
     const uHasText = gl.getUniformLocation(prog, "uHasText");
     gl.uniform1i(gl.getUniformLocation(prog, "uTextTex"), 0);
@@ -745,12 +755,12 @@ export default function Page() {
         src={textImg}
         alt="EXCEL"
         priority
+        className="w-[84vw] sm:w-[68vw] md:w-[48vw] max-w-[720px] min-w-[280px]"
         style={{
           position: "absolute",
           top: "50%",
           left: "50%",
           transform: "translate(-50%, -50%)",
-          width: "clamp(260px, 48vw, 720px)",
           height: "auto",
           userSelect: "none",
           pointerEvents: "none",
